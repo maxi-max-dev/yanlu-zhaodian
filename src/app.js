@@ -159,10 +159,22 @@ function draw(visible) {
     })
   }
   const center = (visible && visible.origin && visible.origin.location) || (g.markers[0] && g.markers[0].location)
-  if (center && map) {
-    map.setCenter(center)
-    map.setZoom(g.band ? 16 : g.sector ? 15 : 13)
+  if (!center || !map) return
+  // 有巷段时把巷段和候选店框进视野，并避开下方面板
+  const pts = []
+  for (const line of g.polylines) for (const p of line.path || []) pts.push(p)
+  if (pts.length && window.AMap && window.AMap.Bounds) {
+    for (const m of g.markers) if (m.kind !== 'origin') pts.push(m.location)
+    const lngs = pts.map(p => p[0]), lats = pts.map(p => p[1])
+    const sw = [Math.min(...lngs), Math.min(...lats)], ne = [Math.max(...lngs), Math.max(...lats)]
+    const panel = document.querySelector('.ticket')
+    const bottom = panel ? Math.min(panel.getBoundingClientRect().height + 24, window.innerHeight * 0.6) : 40
+    map.setBounds(new window.AMap.Bounds(sw, ne), false, [60, 60, bottom, 60])
+    if (map.getZoom() > 18) map.setZoom(18)
+    return
   }
+  map.setCenter(center)
+  map.setZoom(g.band ? 16 : g.sector ? 15 : 13)
 }
 
 function schedule(immediate) {
