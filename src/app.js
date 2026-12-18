@@ -349,6 +349,7 @@ function commit(text, skip) {
   text = String(text || '').trim()
   if (!text) return schedule(true)
   actions.push({ t: 'say', text, skip: skip || null })
+  cards.clear() // 新的一句会改变候选，旧确认卡收起
   draft = ''
   input.value = ''
   input.placeholder = '从哪出来，往哪走，多远，巷口有什么，往哪拐，卖什么'
@@ -440,6 +441,7 @@ $('undo').addEventListener('click', () => {
     return
   }
   actions.pop()
+  cards.clear()
   schedule(true)
 })
 $('correct').addEventListener('click', () => {
