@@ -86,6 +86,8 @@ function render(visible, derived) {
     b.className = 'chip'
     b.textContent = chip.label
     b.addEventListener('click', () => {
+      // 点选起点是在回答示例的提问，不打断示例
+      if (chip.choose) return choose(chip.choose)
       stopDemo()
       if (chip.choose) choose(chip.choose)
       else commit(chip.say || chip.label, chip.skip || null)
