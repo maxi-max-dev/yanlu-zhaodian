@@ -198,6 +198,8 @@ export function stickToRoad(walked, built, laneLen) {
 /**
  * 按已有线索缩小。缺一项就停下来问一项。对不上就空，不用最近的店顶上。
  */
+const WALK_DETOUR = 1.25
+
 export async function narrow(clues, adapter, opts = {}) {
   const scene = blank()
   if (adapter && typeof adapter.beginRound === 'function') adapter.beginRound()
@@ -280,8 +282,9 @@ export async function narrow(clues, adapter, opts = {}) {
     if (scene.stopped) return scene
     const inside = (found || []).filter(p => p.location && inZone(p.location))
     inside.sort((a, b) => {
-      const da = clues.meters == null ? 0 : Math.abs(distance(center, a.location) - clues.meters)
-      const db = clues.meters == null ? 0 : Math.abs(distance(center, b.location) - clues.meters)
+      // 步行距离通常是直线的 1.2–1.3 倍：按「直线×1.25」与口述距离之差排序，只核对前 4 个
+      const da = clues.meters == null ? 0 : Math.abs(distance(center, a.location) * WALK_DETOUR - clues.meters)
+      const db = clues.meters == null ? 0 : Math.abs(distance(center, b.location) * WALK_DETOUR - clues.meters)
       return da - db || String(a.id).localeCompare(String(b.id))
     })
     const take = inside.slice(0, LIMITS.maxWalkRoutes)
