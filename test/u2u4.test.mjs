@@ -304,7 +304,7 @@ test('回放示例：没有 POI 的巷段能报出地址', async () => {
 
 /* ——— 真实适配器（AMap 2.0 形状） ——— */
 
-test('真实适配器：getDetail 返回 poiList.pois 也能解析', async () => {
+test('真实适配器：getDetails 返回 poiList.pois 也能解析', async () => {
   const pois = [{
     id: 'B1', name: '巷里馄饨', address: '南市街42号', tel: '021-000',
     location: { lng: 121.50523, lat: 31.22933 },
@@ -313,7 +313,7 @@ test('真实适配器：getDetail 返回 poiList.pois 也能解析', async () =>
   }]
   const AMap = {
     PlaceSearch: class {
-      getDetail(_id, cb) { cb('complete', { info: 'OK', poiList: { pois } }) }
+      getDetails(_id, cb) { cb('complete', { info: 'OK', poiList: { pois } }) }
     },
     LngLat: class { constructor(lng, lat) { this.lng = lng; this.lat = lat } }
   }
@@ -343,10 +343,10 @@ test('真实适配器：Geocoder getAddress 取 formattedAddress', async () => {
   assert.equal(acquired[0].round, false)
 })
 
-test('真实适配器：getDetail 缺 business / photos 时不报错', async () => {
+test('真实适配器：getDetails 缺 business / photos 时不报错', async () => {
   const pois = [{ id: 'B2', name: '只有名字', location: { lng: 1, lat: 2 } }]
   const AMap = {
-    PlaceSearch: class { getDetail(_id, cb) { cb('complete', { poiList: { pois } }) } },
+    PlaceSearch: class { getDetails(_id, cb) { cb('complete', { poiList: { pois } }) } },
     LngLat: class { constructor(lng, lat) { this.lng = lng; this.lat = lat } }
   }
   const a = createAmapAdapter({ AMap, counter: { acquire: async () => {} } })
@@ -361,7 +361,7 @@ test('真实适配器：getDetail 缺 business / photos 时不报错', async () 
 test('真实适配器：同一 id 的详情只调一次高德', async () => {
   let n = 0
   const AMap = {
-    PlaceSearch: class { getDetail(_id, cb) { n++; cb('complete', { poiList: { pois: [{ id: 'B1', name: 'x' }] } }) } },
+    PlaceSearch: class { getDetails(_id, cb) { n++; cb('complete', { poiList: { pois: [{ id: 'B1', name: 'x' }] } }) } },
     LngLat: class {}
   }
   const a = createAmapAdapter({ AMap, counter: { acquire: async () => {} } })
@@ -383,4 +383,12 @@ test('truncatePolyline 按累计长度截断，最后一段插值', () => {
 test('truncatePolyline 对空和单点稳', () => {
   assert.deepEqual(truncatePolyline([], 100), [])
   assert.deepEqual(truncatePolyline([[1, 2]], 100), [[1, 2]])
+})
+
+test('getDetails 顶层字段（12-18 实测形状）', async () => {
+  const { normalizeDetail } = await import('../src/amap-adapter.js')
+  const d = normalizeDetail({ id: 'B0', name: '福建馄饨王(重庆北路店)', tel: '1', rating: '3.1', open_time: '07:00-23:00', opentime2: '周一至周日 07:00-23:00', photos: [{ url: 'http://store.is.autonavi.com/showpic/x' }], location: [121.4699, 31.226408] })
+  assert.equal(d.rating, 3.1)
+  assert.equal(d.openTime, '周一至周日 07:00-23:00')
+  assert.equal(d.photo, 'https://store.is.autonavi.com/showpic/x')
 })

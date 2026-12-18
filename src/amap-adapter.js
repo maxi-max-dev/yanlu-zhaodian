@@ -195,9 +195,11 @@ export function normalizeDetail(p) {
   const biz = p.business || {}
   const photos = p.photos || []
   const first = photos[0] || null
-  const rating = biz.rating != null ? Number(biz.rating) : null
-  const openTime = biz.opentime_today || biz.opentime_week || ''
-  const photo = first && (first.url || first.imgurl || '') || ''
+  // 12-18 实测 JS API 2.0 getDetails：rating / opentime2 / open_time 在顶层；旧字段 business.* 作后备
+  const r0 = p.rating != null && p.rating !== '' ? p.rating : biz.rating
+  const rating = r0 != null && r0 !== '' ? Number(r0) : null
+  const openTime = p.opentime2 || p.open_time || biz.opentime_today || biz.opentime_week || ''
+  const photo = (first && (first.url || first.imgurl || '') || '').replace(/^http:\/\//, 'https://')
   return {
     id: p.id || '',
     name: p.name || '',
@@ -287,7 +289,7 @@ export function createAmapAdapter({ AMap, counter, map = null }) {
 
   /**
    * POI 详情（「就是这家」确认卡）。
-   * 高德 JS API 2.0：new AMap.PlaceSearch({ extensions: 'all' }).getDetail(id, cb)
+   * 高德 JS API 2.0：new AMap.PlaceSearch({ extensions: 'all' }).getDetails(id, cb)（12-18 实测方法名带 s）
    * 回调 (status, result) → result.poiList.pois[0]，字段缺不缺都有，取到啥算啥。
    * 用户点击触发：计入页面会话 60 次，不计入本轮 12 次。
    */
@@ -297,7 +299,7 @@ export function createAmapAdapter({ AMap, counter, map = null }) {
     await counter.acquire({ round: false })
     return new Promise((resolve, reject) => {
       const ps = new AMap.PlaceSearch({ pageSize: 1, extensions: 'all' })
-      ps.getDetail(String(id), (status, result) => {
+      ps.getDetails(String(id), (status, result) => {
         if (status !== 'complete') {
           if (status === 'no_data') return resolve(null)
           return reject(amapError(result && result.info, 'POI 详情没有查到。'))
