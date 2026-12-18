@@ -1,0 +1,9 @@
+config.js
+*.log
+*.runid
+DONE-*.md
+TASK.md
+ref04/
+node_modules/
+DONE.md
+dist/

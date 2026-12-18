@@ -1,0 +1,98 @@
+{
+  "note": "手写虚构响应，字段对齐高德 POI 与 Walking，不是真实接口数据。",
+  "placeSearch": [
+    {
+      "keywords": ["上海市人民广场", "人民广场"],
+      "city": "上海",
+      "pois": [
+        {
+          "id": "fx-origin",
+          "name": "人民广场",
+          "address": "手写虚构·市中心广场",
+          "location": [121.5, 31.23],
+          "city": "上海"
+        }
+      ]
+    },
+    {
+      "keywords": ["同名商场"],
+      "city": "上海",
+      "pois": [
+        {
+          "id": "fx-mall-a",
+          "name": "同名商场",
+          "address": "手写虚构·东区",
+          "location": [121.51, 31.24],
+          "city": "上海"
+        },
+        {
+          "id": "fx-mall-b",
+          "name": "同名商场",
+          "address": "手写虚构·西区",
+          "location": [121.48, 31.22],
+          "city": "上海"
+        }
+      ]
+    }
+  ],
+  "nearby": [
+    {
+      "keyword": "药店",
+      "pois": [
+        {
+          "id": "fx-pharmacy-east",
+          "name": "巷口大药房",
+          "address": "手写虚构·东向五百米",
+          "location": [121.50525861927439, 31.23]
+        },
+        {
+          "id": "fx-pharmacy-north",
+          "name": "北侧药店",
+          "address": "手写虚构·北向五百米",
+          "location": [121.5, 31.234496608029595]
+        },
+        {
+          "id": "fx-pharmacy-near",
+          "name": "近处药店",
+          "address": "手写虚构·东向两百米",
+          "location": [121.50210344770976, 31.23]
+        }
+      ]
+    },
+    {
+      "keyword": "馄饨",
+      "pois": [
+        {
+          "id": "fx-wonton",
+          "name": "巷里馄饨",
+          "address": "手写虚构·右拐小巷中段",
+          "location": [121.50523009385584, 31.22933855288902]
+        },
+        {
+          "id": "fx-wonton-far",
+          "name": "远处馄饨",
+          "address": "手写虚构·巷外",
+          "location": [121.50525861927439, 31.227122170861062]
+        }
+      ]
+    }
+  ],
+  "walking": [
+    {
+      "from": [121.5, 31.23],
+      "to": [121.50525861927439, 31.23],
+      "routes": [
+        {
+          "distance": 500,
+          "steps": [
+            {
+              "action": "直行",
+              "distance": 500,
+              "polyline": "121.5,31.23;121.50525861927439,31.23"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>沿路找店</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <p class="eyebrow">边说边找</p>
+      <h1>沿路找店</h1>
+    </div>
+    <p id="mode-flag" class="stamp">回放，未连高德</p>
+    <p id="call-count" class="calls">本次已调用高德 0 次</p>
+  </header>
+  <main id="stage">
+    <canvas id="replay" aria-label="回放地图"></canvas>
+    <div id="amap" hidden></div>
+    <p id="caption" class="caption" aria-live="polite"></p>
+  </main>
+  <section class="ticket" aria-label="口述">
+    <p id="prompt" class="prompt">从哪里出来的？</p>
+    <ol id="log" class="log" aria-label="已说内容"></ol>
+    <div id="results" class="results"></div>
+    <div id="chips" class="chips"></div>
+    <form id="say-form">
+      <label class="sr-only" for="say">口述</label>
+      <textarea id="say" rows="2" placeholder="从哪出来，往哪走，多远，巷口有什么，往哪拐，卖什么"></textarea>
+      <div class="row">
+        <button type="button" id="mic">话筒</button>
+        <button type="submit">说完这句</button>
+      </div>
+    </form>
+    <p id="mic-note" class="note">浏览器语音识别可能由浏览器厂商在线处理。</p>
+    <div class="row">
+      <button type="button" id="undo">撤回上一句</button>
+      <button type="button" id="correct">改口</button>
+      <button type="button" id="reset">重来</button>
+      <button type="button" id="demo">播放口述示例</button>
+    </div>
+    <p id="status" class="status" aria-live="polite"></p>
+  </section>
+  <script>window.AMAP_CONFIG = window.AMAP_CONFIG || { key: '', securityJsCode: '' };</script>
+  <script src="config.js"></script>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
