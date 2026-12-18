@@ -108,3 +108,9 @@ test('后说的城市覆盖先说的，名单外城市可识别', () => {
   assert.equal(readClues('在嘉兴市，从南湖出来').city, '嘉兴')
   assert.equal(readClues('巷口有家超市').city ?? null, null)
 })
+
+test('下一句的「不对」不否定上一句的品类', () => {
+  const c = readClues('巷口有家药店。左拐进小巷。好像卖馄饨。不对，应该是右拐')
+  assert.equal(c.food, '馄饨')
+  assert.equal(c.turn, '右')
+})

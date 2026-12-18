@@ -80,7 +80,8 @@ export function isNegated(text, start, end, clauseStart) {
     .replace(/不对|不过|记不清|不记得|不太|不远|差不多|不知道|搞错|说错/g, '')
   if (/(不是|并非|并不|没有|没往|不往|不在|不朝|不向|别|不)$/.test(pre)) return true
   if (/不是.{0,2}$/.test(pre)) return true
-  const post = text.slice(end, end + 6)
+  // 「不对」只否定同一句里的内容；句号后的「不对」是在改下一条线索
+  const post = text.slice(end, end + 6).split(/[。！？!?\n]/)[0]
   return /^.{0,2}(不对|错了|说错|是错|搞错)/.test(post)
 }
 
