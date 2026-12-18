@@ -1,5 +1,5 @@
 import { distance } from './geo.js'
-import { normalizePoi, normalizeWalk } from './amap-adapter.js'
+import { normalizePoi, normalizeWalk, normalizeDetail } from './amap-adapter.js'
 
 function toPoint(v) {
   if (Array.isArray(v) && v.length >= 2 && v.every(n => Number.isFinite(Number(n)))) {
@@ -70,6 +70,31 @@ export function createFakeAdapter({ fixtures, counter }) {
     return normalizeWalk(best.routes[0])
   }
 
+  /** POI 详情（「就是这家」确认卡）。字段缺不缺都有，取到啥算啥。 */
+  async function poiDetail(id) {
+    await counter.acquire({ round: false })
+    const key = String(id || '')
+    const hits = (fixtures.poiDetails || []).filter(d => d.id === key)
+    if (!hits.length) return null
+    return normalizeDetail(hits[0])
+  }
+
+  /** 逆地理编码（「这段在哪」）：找离给定点最近的 geocode 条目。 */
+  async function whereIs(point) {
+    await counter.acquire({ round: false })
+    const c = toPoint(point)
+    if (!c) throw new Error('逆地理编码缺少坐标。')
+    let best = null, bestD = 120
+    for (const item of fixtures.geocode || []) {
+      const p = toPoint(item.at)
+      if (!p) continue
+      const d = distance(p, c)
+      if (d < bestD) { best = item; bestD = d }
+    }
+    if (!best) return null
+    return { address: best.address || '', location: c }
+  }
+
   const drawing = {
     ops: drawn,
     clear() { drawn.length = 0 },
@@ -104,6 +129,8 @@ export function createFakeAdapter({ fixtures, counter }) {
     findPlace,
     searchNearby,
     walk,
+    poiDetail,
+    whereIs,
     drawing,
     beginRound() { return counter.startRound() }
   }

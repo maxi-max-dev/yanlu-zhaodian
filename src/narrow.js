@@ -1,16 +1,26 @@
-import { destination, distance, bearing, angleDiff, inBand, inSector, lanePath, polylineMidpoint, distanceToPolyline } from './geo.js'
+import { destination, distance, bearing, angleDiff, inBand, inSector, lanePath, polylineMidpoint, distanceToPolyline, polylineBearing, polylineLength, truncatePolyline } from './geo.js'
 import { directionBearing, meterTolerance } from './engine.js'
 import { LIMITS } from './amap-adapter.js'
 
 export const EMPTY_MESSAGE = '这几条线索没对上，试试撤回一句'
 export const LANE_TEXT = '沿这段找，店的位置还没确认'
 export const POI_LABEL = '可能是这家'
+export const APPROX_NOTE = '（近似，未贴路）'
 
 const HALF = 45
 const LANE_LEN = 150
 const FOOD_RADIUS = 120
 const FOOD_BUFFER = 40
 const BEARING_TOL = 60
+
+/* 巷段贴路（U2）的三个门槛：
+ *   KEEP  巷段最多留到巷长 ×1.3（真实路线比直线长，留点余量但别伸到巷子外头）
+ *   MAX   整条路线不超过巷长 ×2.5（太远说明高德把这段路绕开了，不是这条巷子）
+ *   DIR   截后首尾方位与转向方向差 ≤60°（方向对不上就别硬贴）
+ * 任一条不满足，就退回几何巷段并在 lane 上标 approx: true。 */
+const LANE_KEEP_RATIO = 1.3
+const LANE_MAX_ROUTE_RATIO = 2.5
+const LANE_DIR_TOL = 60
 
 const QUESTIONS = {
   origin: {
@@ -152,6 +162,40 @@ function fail(scene) {
 }
 
 /**
+ * 巷段贴真实道路（U2）。
+ *
+ * 巷口 → 几何巷段终点 走一条高德步行路线，把 steps 的 path 依次拼成整条路线，
+ * 从起点起按累计长度截到 laneLen×1.3 米，得到贴着真实街道的巷段。
+ *
+ * 接受条件（缺一不可）：
+ *   1. 路线存在，且拼出来的点至少两个
+ *   2. 整条路线总距离 ≤ laneLen×2.5（绕太远说明高德把这段路绕开了，不是这条巷子）
+ *   3. 截后路线首尾方位与转向方向相差 ≤60°（方向对不上就别硬贴）
+ *
+ * 不满足就返回 null，调用方退回几何巷段并标 approx: true。
+ */
+export function stickToRoad(walked, built, laneLen) {
+  if (!walked || !walked.steps || !walked.steps.length) return null
+  const raw = []
+  for (const step of walked.steps) {
+    for (const p of step.path || []) {
+      if (!p) continue
+      if (raw.length && raw[raw.length - 1][0] === p[0] && raw[raw.length - 1][1] === p[1]) continue
+      raw.push(p)
+    }
+  }
+  if (raw.length < 2) return null
+  const total = walked.distance || polylineLength(raw)
+  if (total > laneLen * LANE_MAX_ROUTE_RATIO) return null
+  const path = truncatePolyline(raw, laneLen * LANE_KEEP_RATIO)
+  if (path.length < 2) return null
+  const dir = polylineBearing(path)
+  if (dir == null) return null
+  if (angleDiff(dir, built.bearing) > LANE_DIR_TOL) return null
+  return { path, bearing: dir }
+}
+
+/**
  * 按已有线索缩小。缺一项就停下来问一项。对不上就空，不用最近的店顶上。
  */
 export async function narrow(clues, adapter, opts = {}) {
@@ -287,18 +331,29 @@ export async function narrow(clues, adapter, opts = {}) {
   }
 
   const turn = clues.turn || null
-  scene.lanes = verified.map(v => {
+  scene.lanes = []
+  for (const v of verified) {
     const built = lanePath(v.poi.location, v.arrival, FOOD_BUFFER, LANE_LEN, turn)
-    return {
+    // 巷段贴路：先算几何巷段拿终点，再问高德从巷口到终点怎么走，裁成巷段那一截。
+    // walk 失败 / 绕太远 / 方向对不上 → 退回几何巷段，标 approx: true。
+    let path = built.path
+    let approx = false
+    const walked = await tryCall(scene, adapter, 'walk', v.poi.location, built.path[built.path.length - 1])
+    if (scene.stopped) return scene
+    const stuck = walked ? stickToRoad(walked, built, LANE_LEN) : null
+    if (stuck) path = stuck.path
+    else approx = true
+    scene.lanes.push({
       id: 'lane-' + v.poi.id + '-' + (turn || '直'),
       mouthId: v.poi.id,
       name: v.poi.name,
-      path: built.path,
+      path,
       bearing: built.bearing,
+      approx,
       text: LANE_TEXT,
       pois: []
-    }
-  })
+    })
+  }
 
   if (!clues.food && !skips.food) {
     scene.ask = question('food')
@@ -360,4 +415,24 @@ export function sceneGraphics(scene) {
     }
   }
   return { sector: scene.sector, band: scene.band, polylines, markers }
+}
+
+/** 巷段中点：贴路之后用来算（品类搜索、「这段在哪」的逆地理编码都看这个点）。 */
+export function laneMidpoint(lane) {
+  if (!lane) return null
+  return polylineMidpoint(lane.path)
+}
+
+/**
+ * 高德 URI 调起步行导航：
+ * https://uri.amap.com/navigation?to=<lng>,<lat>,<name>&mode=walk&callnative=1&src=yanlu-zhaodian
+ * 店名要 encodeURIComponent，否则「巷里馄饨·总店」这种会把参数拆开。
+ */
+export function walkNavUrl(location, name) {
+  if (!location || location.length < 2) return ''
+  const lng = Number(location[0]), lat = Number(location[1])
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return ''
+  const label = encodeURIComponent(String(name || ''))
+  return 'https://uri.amap.com/navigation?to=' + lng + ',' + lat + ',' + label +
+    '&mode=walk&callnative=1&src=yanlu-zhaodian'
 }

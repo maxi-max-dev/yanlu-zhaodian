@@ -82,6 +82,16 @@ h1 {
 .poi { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: baseline; }
 .tag { color: var(--coral); font-size: 12px; }
 .addr { color: #6d7a72; font-size: 12px; }
+.lane-head { margin: 0 0 6px; font-weight: 650; }
+.approx { margin-left: 4px; font-weight: 400; font-size: 12px; color: #8a7a5c; }
+.card {
+  margin: 8px 0 0; padding: 8px 10px;
+  background: #f6f2e6; border: 1px solid var(--line); border-left: 3px solid var(--amber);
+  border-radius: 8px;
+}
+.card strong { display: block; margin-bottom: 2px; }
+.card-line { margin: 2px 0; font-size: 13px; color: #4d5a51; overflow-wrap: anywhere; }
+.card-nav { display: inline-block; margin-top: 6px; font-size: 13px; color: #2f6f4f; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .chip, .ticket button {
   border: 1px solid #c9bfa8; background: #fff; color: var(--ticket-ink);

@@ -1,7 +1,7 @@
 import { createCallCounter, createAmapAdapter } from './amap-adapter.js'
 import { createFakeAdapter } from './amap-fake.js'
 import { readClues } from './engine.js'
-import { narrow, applyExclusions, sceneGraphics, LANE_TEXT } from './narrow.js'
+import { narrow, applyExclusions, sceneGraphics, laneMidpoint, walkNavUrl, LANE_TEXT, APPROX_NOTE } from './narrow.js'
 import { derive, clueSignature, planUpdate } from './session.js'
 import { resolveMode, REPLAY_LABEL } from './mode.js'
 import { EXAMPLE as LIVE_EXAMPLE, REPLAY_EXAMPLE } from '../examples.js'
@@ -39,6 +39,8 @@ let demoToken = 0
 let adapter = null
 let map = null
 let live = false
+// 「就是这家」确认卡：点了 POI 的 id → 卡片内容；点了巷段 id → 那段的地址
+const cards = new Map()
 const replay = mountReplay(replayCanvas, (hit) => {
   statusEl.textContent = (hit.title || '这段') + ' · 可以排除'
   exclude(hit.kind === 'lane' ? hit.id : hit.id)
@@ -50,6 +52,12 @@ function sleep(ms) {
 
 function currentDerived() {
   return derive(actions, draft)
+}
+
+/** 当前该显示的场景（已按排除清单过滤）。 */
+function currentVisible() {
+  const d = currentDerived()
+  return scene ? applyExclusions(scene, d.excluded) : null
 }
 
 function render(visible, derived) {
@@ -119,18 +127,43 @@ function render(visible, derived) {
         const addr = document.createElement('span')
         addr.className = 'addr'
         addr.textContent = p.address || ''
+        const yes = document.createElement('button')
+        yes.type = 'button'
+        yes.textContent = '就是这家'
+        yes.addEventListener('click', () => confirmPoi(p))
         const btn = document.createElement('button')
         btn.type = 'button'
         btn.textContent = '排除'
         btn.addEventListener('click', () => exclude(p.id))
-        row.append(name, tag, addr, btn)
+        row.append(name, tag, addr, yes, btn)
         box.append(row)
+        const card = cards.get('poi:' + p.id)
+        if (card) box.append(cardEl(card))
       }
     } else {
       const p = document.createElement('p')
       p.textContent = LANE_TEXT
       box.append(p)
+      const where = document.createElement('button')
+      where.type = 'button'
+      where.textContent = '这段在哪'
+      where.addEventListener('click', () => locateLane(lane))
+      box.append(where)
+      const card = cards.get('lane:' + lane.id)
+      if (card) box.append(cardEl(card))
     }
+    // 巷段名 + 近似标记
+    const head = document.createElement('p')
+    head.className = 'lane-head'
+    head.textContent = '巷段 · ' + (lane.name || '未命名')
+    if (lane.approx) {
+      const note = document.createElement('span')
+      note.className = 'approx'
+      note.textContent = APPROX_NOTE
+      head.append(note)
+    }
+    box.prepend(head)
+
     const ex = document.createElement('button')
     ex.type = 'button'
     ex.textContent = '排除这段'
@@ -141,6 +174,107 @@ function render(visible, derived) {
 
   if (statusEl.textContent === '正在对地图…') statusEl.textContent = ''
   draw(visible)
+}
+
+/** 确认卡：店详情（就是这家）或巷段地址（这段在哪）。 */
+function cardEl(card) {
+  const box = document.createElement('div')
+  box.className = 'card'
+  if (card.loading) {
+    const p = document.createElement('p')
+    p.className = 'card-line'
+    p.textContent = '正在查…'
+    box.append(p)
+    return box
+  }
+  if (card.error) {
+    const p = document.createElement('p')
+    p.className = 'card-line'
+    p.textContent = card.error
+    box.append(p)
+    return box
+  }
+  if (card.title) {
+    const h = document.createElement('strong')
+    h.textContent = card.title
+    box.append(h)
+  }
+  for (const line of card.lines || []) {
+    const p = document.createElement('p')
+    p.className = 'card-line'
+    p.textContent = line
+    box.append(p)
+  }
+  if (card.nav) {
+    const a = document.createElement('a')
+    a.className = 'card-nav'
+    a.href = card.nav
+    a.target = '_blank'
+    a.rel = 'noopener'
+    a.textContent = '用高德地图步行导航'
+    box.append(a)
+  }
+  return box
+}
+
+/** 「就是这家」：查 POI 详情，出一张确认卡。 */
+async function confirmPoi(poi) {
+  const key = 'poi:' + poi.id
+  cards.set(key, { loading: true })
+  render(currentVisible(), currentDerived())
+  let detail = null
+  try {
+    detail = await adapter.poiDetail(poi.id)
+  } catch (e) {
+    cards.set(key, { error: (e && e.message) || '详情没查到。' })
+    render(currentVisible(), currentDerived())
+    return
+  }
+  if (!detail) {
+    cards.set(key, { error: '这条店没有查到详情，先按地址过去看看。' })
+    render(currentVisible(), currentDerived())
+    return
+  }
+  const lines = []
+  if (detail.address) lines.push(detail.address)
+  if (detail.tel) lines.push('电话 ' + detail.tel)
+  if (detail.rating != null) lines.push('评分 ' + detail.rating)
+  if (detail.openTime) lines.push('营业 ' + detail.openTime)
+  const loc = detail.location || poi.location
+  cards.set(key, {
+    title: detail.name || poi.name,
+    lines,
+    nav: walkNavUrl(loc, detail.name || poi.name)
+  })
+  render(currentVisible(), currentDerived())
+}
+
+/** 「这段在哪」：逆地理编码，报这段巷子的地址。 */
+async function locateLane(lane) {
+  const key = 'lane:' + lane.id
+  const mid = laneMidpoint(lane)
+  if (!mid) return
+  cards.set(key, { loading: true })
+  render(currentVisible(), currentDerived())
+  let where = null
+  try {
+    where = await adapter.whereIs(mid)
+  } catch (e) {
+    cards.set(key, { error: (e && e.message) || '地址没查到。' })
+    render(currentVisible(), currentDerived())
+    return
+  }
+  if (!where || !where.address) {
+    cards.set(key, { error: '这段还没查到门牌号。' })
+    render(currentVisible(), currentDerived())
+    return
+  }
+  cards.set(key, {
+    title: '这段在哪',
+    lines: ['这段在 ' + where.address + ' 附近'],
+    nav: walkNavUrl(mid, (lane.name || '巷段') + ' ' + where.address)
+  })
+  render(currentVisible(), currentDerived())
 }
 
 function draw(visible) {
@@ -259,6 +393,7 @@ async function playDemo() {
   scene = null
   lastSig = ''
   captionEl.textContent = ''
+  cards.clear()
   for (const line of (live ? LIVE_EXAMPLE : REPLAY_EXAMPLE).lines) {
     if (my !== demoToken) return
     captionEl.textContent = line
@@ -282,6 +417,7 @@ function resetAll() {
   lastSig = ''
   captionEl.textContent = ''
   statusEl.textContent = ''
+  cards.clear()
   return schedule(true)
 }
 
@@ -357,7 +493,7 @@ async function loadAmap(resolved) {
   return window.AMapLoader.load({
     key: resolved.key,
     version: '2.0',
-    plugins: ['AMap.PlaceSearch', 'AMap.Walking']
+    plugins: ['AMap.PlaceSearch', 'AMap.Walking', 'AMap.Geocoder']
   })
 }
 

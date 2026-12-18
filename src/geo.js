@@ -158,6 +158,42 @@ export function polylineBearing(path) {
   return bearing(path[0], path[path.length - 1])
 }
 
+/** 折线的总长（米）。 */
+export function polylineLength(path) {
+  if (!path || path.length < 2) return 0
+  let total = 0
+  for (let i = 0; i < path.length - 1; i++) total += distance(path[i], path[i + 1])
+  return total
+}
+
+/**
+ * 按累计长度截断折线：从起点起保留 maxMetres 米，最后一段按比例插值。
+ * 用于把一条完整步行路线裁成巷段那一截。
+ */
+export function truncatePolyline(path, maxMetres) {
+  if (!path || !path.length) return []
+  if (path.length === 1) return [path[0]]
+  let acc = 0
+  const out = [path[0]]
+  for (let i = 0; i < path.length - 1; i++) {
+    const seg = distance(path[i], path[i + 1])
+    if (acc + seg <= maxMetres) {
+      acc += seg
+      out.push(path[i + 1])
+      continue
+    }
+    // 这一段超出预算，按比例切一个点
+    const remain = maxMetres - acc
+    const t = seg > 0 ? remain / seg : 0
+    out.push([
+      path[i][0] + (path[i + 1][0] - path[i][0]) * t,
+      path[i][1] + (path[i + 1][1] - path[i][1]) * t
+    ])
+    return out
+  }
+  return out
+}
+
 /** 把角度差换算成「顺时针为正」的转角：右转为正。 */
 export function signedTurn(from, to) {
   let d = ((to - from) % 360 + 360) % 360
