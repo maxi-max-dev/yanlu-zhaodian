@@ -114,3 +114,11 @@ test('下一句的「不对」不否定上一句的品类', () => {
   assert.equal(c.food, '馄饨')
   assert.equal(c.turn, '右')
 })
+
+test('「市场」「市中心」不当城市', () => {
+  for (const t of ['我在海鲜市场旁边，往北走', '从人民市场出来', '从火车站出来，旁边是农贸市场', '从火车站去市中心']) {
+    assert.equal(readClues(t).city, null, t)
+  }
+  assert.equal(readClues('在嘉兴市，从火车站出来').city, '嘉兴')
+})
+

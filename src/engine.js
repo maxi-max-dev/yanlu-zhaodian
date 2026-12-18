@@ -233,9 +233,6 @@ export function readClues(text) {
       // 「东门」这类门名不算方向；「东西南北」连写时只取单字已够用
       const after = s.slice(m.index + m[1].length, m.index + m[1].length + 3)
       const before = s.slice(Math.max(0, m.index - 3), m.index)
-      if (/^[东南西北]门/.test(after) || /^[东南西北]门/.test(s.slice(m.index, m.index + 3))) {
-        // 后面接「门」→ 可能是门名；但「往东门走」也算方向。保留，交由方向字段处理。
-      }
       if (/^方[向向]/.test(after)) continue
       if (/^(东西南北)(东西南北)/.test(s.slice(m.index))) continue
       if (/^面|^侧/.test(after) && !/走|拐|方向/.test(s.slice(m.index + m[1].length))) {
@@ -303,8 +300,9 @@ export function readClues(text) {
     const cityRx = /(上海|北京|广州|深圳|杭州|南京|苏州|成都|重庆|武汉|西安|天津|青岛|长沙|郑州|合肥|福州|厦门|济南|宁波|无锡|大连|沈阳|昆明|贵阳|南宁|海口|兰州|银川|西宁|乌鲁木齐|呼和浩特|哈尔滨|长春|石家庄|太原|拉萨|南昌|珠海|佛山|东莞|中山|惠州|汕头|常州|徐州|南通|扬州|绍兴|温州|台州|泉州|汕头|珠海|洛阳|襄阳|桂林|遵义|绵阳|宜宾|芜湖|蚌埠|保定|廊坊|烟台|潍坊|淄博|临沂|济宁|扬州|扬州)/g
     while ((m = cityRx.exec(s))) push('city', m[1], m.index, m[1].length)
     // 名单外的城市：「在嘉兴市」「嘉兴市的」
-    re = /(?:在|从|去)?([\u4e00-\u9fa5]{2,4}?)市/g
-    while ((m = re.exec(s))) { if (!/^(上海|北京|广州|深圳|杭州|南京|苏州|成都|重庆|武汉|西安|天津)$/.test(m[1]) && !/超|菜|夜|集|城/.test(m[1].slice(-1))) push('city', m[1], m.index + m[0].indexOf(m[1]), m[1].length) }
+    // 只认句首或紧跟「在/从/去/到」的「××市」，且「市」后不是 场/中心/区 等，避免把「海鲜市场」「市中心」当城市
+    re = /(?:[在从去到]|^)([\u4e00-\u9fa5]{2,4}?)市(?![场中区民政面内里口级集])/g
+    while ((m = re.exec(s))) { if (!/^(上海|北京|广州|深圳|杭州|南京|苏州|成都|重庆|武汉|西安|天津)$/.test(m[1]) && !/[超菜夜集城站边是的去到在从门路场]/.test(m[1])) push('city', m[1], m.index + m[0].indexOf(m[1]), m[1].length) }
   })
 
   const covers = events.filter(e => (e.field === 'origin' || e.field === 'city') && e.value && e.len)

@@ -171,7 +171,9 @@ function draw(visible) {
     const sw = [Math.min(...lngs), Math.min(...lats)], ne = [Math.max(...lngs), Math.max(...lats)]
     const panel = document.querySelector('.ticket')
     const bottom = panel ? Math.min(panel.getBoundingClientRect().height + 24, window.innerHeight * 0.6) : 40
-    map.setBounds(new window.AMap.Bounds(sw, ne), false, [60, 60, bottom, 60])
+    // avoid 顺序是 [上, 下, 左, 右]（12-18 实测）
+    const A = window.AMap
+    map.setBounds(new A.Bounds(new A.LngLat(sw[0], sw[1]), new A.LngLat(ne[0], ne[1])), true, [60, bottom, 60, 60])
     if (map.getZoom() > 18) map.setZoom(18)
     return
   }
