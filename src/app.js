@@ -1,7 +1,7 @@
 import { createCallCounter, createAmapAdapter } from './amap-adapter.js'
 import { createFakeAdapter } from './amap-fake.js'
 import { readClues } from './engine.js'
-import { narrow, applyExclusions, sceneGraphics, laneMidpoint, walkNavUrl, LANE_TEXT, APPROX_NOTE } from './narrow.js'
+import { narrow, applyExclusions, sceneGraphics, laneMidpoint, walkNavUrl, LANE_TEXT, WIDE_PROMPT, APPROX_NOTE } from './narrow.js'
 import { derive, clueSignature, planUpdate } from './session.js'
 import { resolveMode, REPLAY_LABEL } from './mode.js'
 import { EXAMPLE as LIVE_EXAMPLE, REPLAY_EXAMPLE } from '../examples.js'
@@ -72,12 +72,12 @@ function render(visible, derived) {
 
   if (!visible) {
     promptEl.textContent = '从哪里出来的？'
-  } else if (visible.message && (visible.empty || visible.error)) {
+  } else if (visible.message) {
     promptEl.textContent = visible.message
   } else if (visible.ask) {
     promptEl.textContent = visible.ask.text
   } else if ((visible.lanes || []).some(l => l.pois && l.pois.length)) {
-    promptEl.textContent = '可能是这家'
+    promptEl.textContent = visible.lanes.every(l => l.wide || !l.pois.length) ? WIDE_PROMPT : '可能是这家'
   } else if ((visible.lanes || []).length) {
     promptEl.textContent = LANE_TEXT
   } else if (visible.origin) {
@@ -161,6 +161,12 @@ function render(visible, derived) {
       note.className = 'approx'
       note.textContent = APPROX_NOTE
       head.append(note)
+    }
+    if (lane.note) {
+      const why = document.createElement('span')
+      why.className = 'approx'
+      why.textContent = lane.note
+      head.append(why)
     }
     box.prepend(head)
 
@@ -319,7 +325,7 @@ function schedule(immediate) {
   const d = currentDerived()
   const clues = readClues(d.text)
   const chosen = d.chosen && d.chosen.originName === clues.origin ? d.chosen : null
-  const sig = clueSignature(clues, chosen)
+  const sig = clueSignature(clues, chosen, d.skips)
   const visible = scene ? applyExclusions(scene, d.excluded) : null
   if (planUpdate(lastSig, sig, !!scene) === 'paint') {
     render(visible, d)

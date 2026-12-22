@@ -21,7 +21,8 @@ export function derive(actions, draft = '') {
   return { text: says.join('。'), skips, excluded, chosen }
 }
 
-export function clueSignature(clues, chosen) {
+/** skips 也算进签名：点了「记不清」虽然没多出线索，但下一步要问的变了，得重算。 */
+export function clueSignature(clues, chosen, skips) {
   const c = clues || {}
   return JSON.stringify({
     origin: c.origin || null,
@@ -31,7 +32,8 @@ export function clueSignature(clues, chosen) {
     turn: c.turn || null,
     landmark: c.landmark || null,
     food: c.food || null,
-    chosen: chosen && chosen.id || null
+    chosen: chosen && chosen.id || null,
+    skips: Object.keys(skips || {}).filter(k => skips[k]).sort()
   })
 }
 

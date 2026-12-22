@@ -5,6 +5,9 @@ import { LIMITS } from './amap-adapter.js'
 export const EMPTY_MESSAGE = '这几条线索没对上，试试撤回一句'
 export const LANE_TEXT = '沿这段找，店的位置还没确认'
 export const POI_LABEL = '可能是这家'
+/* 没有巷口标志时只是范围里的同类店，把握低得多，不能用同一句话 */
+export const WIDE_LABEL = '范围里的同类店，没确认'
+export const WIDE_PROMPT = '范围里有这几家，再想起巷口有什么能收得更准'
 export const APPROX_NOTE = '（近似，未贴路）'
 
 const HALF = 45
@@ -12,6 +15,11 @@ const LANE_LEN = 150
 const FOOD_RADIUS = 120
 const FOOD_BUFFER = 40
 const BEARING_TOL = 60
+/* 没有巷口标志时，巷口只是按距离估出来的一点，不能再要求店贴着巷段 40 米内。
+ * 改为在口述的方向和距离范围里找，按离估计位置的远近最多给 3 家。 */
+const MAX_WIDE_POIS = 3
+/* 高德周边检索一页 25 条。走得远时从起点搜，近处同类会把名额占满，改为围着估计位置搜。 */
+const FAR_METERS = 800
 
 /* 巷段贴路（U2）的三个门槛：
  *   KEEP  巷段最多留到巷长 ×1.3（真实路线比直线长，留点余量但别伸到巷子外头）
@@ -74,7 +82,7 @@ const QUESTIONS = {
     chips: [
       { label: '左拐', say: '左拐' },
       { label: '右拐', say: '右拐' },
-      { label: '方向记不清了', say: '方向记不清了', skip: 'turn' }
+      { label: '左右记不清了', say: '左还是右记不清了', skip: 'turn' }
     ]
   },
   food: {
@@ -203,8 +211,12 @@ const WALK_DETOUR = 1.25
 export async function narrow(clues, adapter, opts = {}) {
   const scene = blank()
   if (adapter && typeof adapter.beginRound === 'function') adapter.beginRound()
-  const skips = opts.skips || {}
   clues = clues || {}
+  // 嘴上说「忘了」和点「记不清」按钮等价：已知是空，就不再追问
+  const skips = { ...(opts.skips || {}) }
+  for (const f of ['origin', 'direction', 'meters', 'landmark', 'turn', 'food']) {
+    if (clues[f + 'Known'] && clues[f] == null) skips[f] = true
+  }
 
   if (!clues.origin) {
     if (!skips.origin) scene.ask = question('origin')
@@ -276,9 +288,19 @@ export async function narrow(clues, adapter, opts = {}) {
   }
 
   let verified = []
+  let unmatched = false
+  // 口述的是步行距离，画在地图上要折成直线
+  const guess = hasDir && clues.meters != null ? destination(center, dir, clues.meters / WALK_DETOUR) : null
+  const virtual = () => [{
+    poi: { id: 'virtual-mouth', name: '估计的巷口', address: '', location: guess },
+    walk: null,
+    arrival: dir,
+    virtual: true
+  }]
   if (clues.landmark) {
-    const radius = (clues.meters != null ? clues.meters : 800) + 300
-    const found = await tryCall(scene, adapter, 'searchNearby', clues.landmark, center, radius)
+    const far = guess && clues.meters > FAR_METERS
+    const radius = far ? Math.round(clues.meters * 0.8) : (clues.meters != null ? clues.meters : 800) + 300
+    const found = await tryCall(scene, adapter, 'searchNearby', clues.landmark, far ? guess : center, radius)
     if (scene.stopped) return scene
     const inside = (found || []).filter(p => p.location && inZone(p.location))
     inside.sort((a, b) => {
@@ -301,17 +323,17 @@ export async function narrow(clues, adapter, opts = {}) {
       if (arrival == null) continue
       verified.push({ poi, walk: walked, arrival })
     }
-    if (!verified.length) return fail(scene)
-  } else if (clues.meters != null) {
-    const at = destination(center, hasDir ? dir : 0, clues.meters)
-    verified = [{
-      poi: { id: 'virtual-mouth', name: '巷口', address: '', location: at },
-      walk: null,
-      arrival: hasDir ? dir : 0,
-      virtual: true
-    }]
+    if (!verified.length) {
+      // 标志没对上：只画估计的巷段，不给店名
+      if (!guess) return fail(scene)
+      unmatched = true
+      verified = virtual()
+    }
+  } else if (guess) {
+    verified = virtual()
   } else {
-    scene.message = '还缺一个大概距离，巷段没法画。'
+    // 方向或距离缺一样，又没有标志，估不出巷口在哪；不默认朝北画
+    scene.message = (hasDir ? '还缺一个大概距离' : '还缺一个方向') + '，或者巷口的标志，巷段没法画。'
     return scene
   }
 
@@ -353,10 +375,14 @@ export async function narrow(clues, adapter, opts = {}) {
       path,
       bearing: built.bearing,
       approx,
+      wide: !!v.virtual && !unmatched,
+      note: unmatched ? '（「' + clues.landmark + '」没对上，按距离估的）' : v.virtual ? '（没有巷口标志，按距离估的）' : '',
       text: LANE_TEXT,
       pois: []
     })
   }
+
+  if (unmatched) return scene
 
   if (!clues.food && !skips.food) {
     scene.ask = question('food')
@@ -365,21 +391,29 @@ export async function narrow(clues, adapter, opts = {}) {
   if (!clues.food) return scene
 
   for (const lane of scene.lanes) {
+    if (lane.wide) {
+      const radius = Math.round(Math.min(500, Math.max(200, clues.meters * 0.4)))
+      const found = await tryCall(scene, adapter, 'searchNearby', clues.food, guess, radius)
+      if (scene.stopped) return scene
+      const hits = (found || []).filter(p => p.location && inZone(p.location) &&
+        (!turn || distanceToPolyline(p.location, lane.path) <= FOOD_BUFFER ||
+          angleDiff(bearing(guess, p.location), lane.bearing) <= 90))
+      hits.sort((a, b) => distance(guess, a.location) - distance(guess, b.location))
+      lane.pois = hits.slice(0, MAX_WIDE_POIS).map(p => toCandidate(p, lane))
+      continue
+    }
     const mid = polylineMidpoint(lane.path)
     if (!mid) continue
     const found = await tryCall(scene, adapter, 'searchNearby', clues.food, mid, FOOD_RADIUS)
     if (scene.stopped) return scene
     const hits = (found || []).filter(p => p.location && distanceToPolyline(p.location, lane.path) <= FOOD_BUFFER)
-    lane.pois = hits.map(p => ({
-      id: p.id,
-      name: p.name,
-      address: p.address || '',
-      location: p.location,
-      label: POI_LABEL,
-      laneId: lane.id
-    }))
+    lane.pois = hits.map(p => toCandidate(p, lane))
   }
   return scene
+
+  function toCandidate(p, lane) {
+    return { id: p.id, name: p.name, address: p.address || '', location: p.location, label: lane.wide ? WIDE_LABEL : POI_LABEL, laneId: lane.id }
+  }
 
   function inZone(point) {
     if (clues.meters != null) return inBand(point, center, dir, half, inner, outer)

@@ -15,10 +15,10 @@ test('起点是自由地名，origin 是字符串', () => {
   assert.equal(b.direction, null)
 })
 
-test('门向从地名里拆开，后说的方向覆盖门向', () => {
+test('门向从地名里拆开，不当行走方向（0.7 改）', () => {
   const gate = readClues('从人民广场东门出来')
   assert.equal(gate.origin, '人民广场')
-  assert.equal(gate.direction, '东')
+  assert.equal(gate.direction, null)
 
   const later = readClues('从人民广场东门出来，往南走半公里')
   assert.equal(later.origin, '人民广场')
@@ -44,7 +44,7 @@ test('左右是约数，单独的右和右拐才是转向；又拐不是右拐',
   assert.equal(readClues('走了0.5公里，右').turn, '右')
   assert.equal(readClues('五百米左右右拐').turn, '右')
   assert.equal(readClues('我从东门出来走了五百米又拐进一条小巷').turn, null)
-  assert.equal(readClues('我从东门出来走了五百米又拐进一条小巷').direction, '东')
+  assert.equal(readClues('我从东门出来走了五百米又拐进一条小巷').direction, null)
   assert.equal(readClues('我从东门出来走了五百米又拐进一条小巷').meters, 500)
 })
 

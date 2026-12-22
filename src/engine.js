@@ -139,8 +139,8 @@ function cleanPlace(raw) {
   if (!raw) return null
   let s = String(raw).trim()
   s = s.replace(/^[的与和跟从在到往向朝]+/, '').replace(/[的了呀啊呢吗吧着过]+$/, '')
-  s = s.replace(/(出来|出发|门口|旁边|边上|这儿|这里|那儿|那里|楼下|走出|走出后|走的|附近)/g, '')
-  // 「人民广场东门」：门向是方向，不是地名的一部分。
+  s = s.replace(/(出来|出发|门口|旁边|边上|那边|这边|这儿|这里|那儿|那里|楼下|走出|走出后|走的|附近)/g, '')
+  // 「人民广场东门」：只取地名去检索。门向说的是从哪个门出来，不是往哪走。
   s = s.replace(/(东南|东北|西南|西北|东|南|西|北)门$/, '')
   s = s.trim()
   if (!s || s.length < 2 || s.length > 14) return null
@@ -154,7 +154,11 @@ function cleanPlace(raw) {
   // 纯距离词（半公里 / 五百米）不是地名
   if (/^(半|[0-9.]+|[零〇一幺二两俩三四五六七八九十百千半]+)\s*(公里|千米|米|km|里地)$/i.test(s)) return null
   if (/(记不清|不记得|想不起|不确定|说不准|对了|改口|重来)/.test(s)) return null
-  if (/(走|拐|转|吃|喝|买|卖|前面|后面|里面|外面|走边|右边|左边|小巷|胡同)/.test(s)) return null
+  if (/(拐|前面|后面|里面|外面|走边|右边|左边|小巷)/.test(s)) return null
+  // 「走马楼」「买卖街」是地名；「走出去」「吃饭那里」不是
+  if (/(走|转|吃|喝|买|卖)/.test(s) && (!PLACE_SUFFIX.test(s.slice(-2)) || /(走|转)(进|到|出|过|去|了)|[吃喝买卖](饭|酒|东西|的)/.test(s))) return null
+  // 「方砖厂胡同」「黑芝麻胡同小学」是地名；「那条胡同」「小胡同」不是
+  if (/^(这|那|一|某|哪|有|小|老|窄|条|个|里)*胡同/.test(s)) return null
   if (/(药店|药房|馄饨|便利店|超市|银行|书店|咖啡|面馆|公交)/.test(s)) return null
   return s
 }
@@ -234,6 +238,8 @@ export function readClues(text) {
       const after = s.slice(m.index + m[1].length, m.index + m[1].length + 3)
       const before = s.slice(Math.max(0, m.index - 3), m.index)
       if (/^方[向向]/.test(after)) continue
+      // 「东门出来」说的是从哪个门出来，不是往东走；「往东门走」才是方向
+      if (/^门/.test(after) && !/[往向朝]$/.test(before)) continue
       if (/^(东西南北)(东西南北)/.test(s.slice(m.index))) continue
       if (/^面|^侧/.test(after) && !/走|拐|方向/.test(s.slice(m.index + m[1].length))) {
         // 「东面」——仍算方向
@@ -242,8 +248,9 @@ export function readClues(text) {
       if (/^东西南北向$/.test(s.slice(m.index - 1, m.index + 4))) continue
       push('direction', dir, m.index, m[1].length)
     }
-    re = /(?:方向|往哪|哪边|朝哪).{0,4}(忘|不记得|记不清|想不起|不确定|说不准)|(?:忘|不记得|记不清|想不起).{0,4}(?:方向|往哪|哪边|朝哪)/g
-    while ((m = re.exec(s))) push('direction', null, m.index + m[0].length, 0, true)
+    // 同一句里提到拐 / 左 / 右，忘的是转向；否则忘的是出门往哪走。两者不互相清空。
+    re = /(?:方向|往哪|哪边|朝哪|左还是右|左转右转|左右).{0,4}(忘|不记得|记不清|想不起|不确定|说不准)|(?:忘|不记得|记不清|想不起).{0,4}(?:方向|往哪|哪边|朝哪|左还是右|左转还是右转|左右)/g
+    while ((m = re.exec(s))) push(/拐|转|左|右/.test(s) ? 'turn' : 'direction', null, m.index + m[0].length, 0, true)
 
     // 距离：五百米 / 半公里 / 0.5公里 / 两百多米 / 一公里半
     re = /([0-9.]+|[零〇一幺二两俩三四五六七八九十百千半]+)\s*(多|来|左右|上下|几)?\s*(公里|千米|km|米|m|里地)(半)?/gi
@@ -271,8 +278,6 @@ export function readClues(text) {
       if (!m[1] && !m[3] && !/^\s*(左|右)\s*[啊吧呀的吗嘛]?\s*$/.test(s)) continue
       push('turn', m[2], m.index, m[0].length)
     }
-    re = /(方向|往哪|哪边|左还是右|左转右转|左右).{0,4}(忘|不记得|记不清|想不起|不确定|说不准)|(?:忘|不记得|记不清|想不起).{0,4}(方向|往哪|哪边|左还是右|左转还是右转)/g
-    while ((m = re.exec(s))) push('turn', null, m.index + m[0].length, 0, true)
 
     // 地标与品类
     const foodCtx = CTX_FOOD.test(s)
@@ -291,7 +296,8 @@ export function readClues(text) {
         push('food', name, m.index, m[0].length)
       }
     }
-    re = /(店名|叫什么|卖什么|卖啥|什么店|哪家店).{0,4}(忘|不记得|记不清|想不起)|(?:忘|不记得|记不清|想不起).{0,4}(店名|叫什么|卖什么|卖啥|什么店)/g
+    // 忘了店名很正常，不等于忘了卖什么
+    re = /(卖什么|卖啥|什么店).{0,4}(忘|不记得|记不清|想不起)|(?:忘|不记得|记不清|想不起).{0,4}(卖什么|卖啥|什么店)/g
     while ((m = re.exec(s))) push('food', null, m.index + m[0].length, 0, true)
     re = /(巷口|路口|标志|旁边|地标).{0,6}(忘|不记得|记不清|想不起)|(?:忘|不记得|记不清|想不起).{0,4}(巷口|路口|标志|旁边|地标)/g
     while ((m = re.exec(s))) push('landmark', null, m.index + m[0].length, 0, true)

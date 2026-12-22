@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { readClues } from '../src/engine.js'
 import { createCallCounter } from '../src/amap-adapter.js'
 import { createFakeAdapter } from '../src/amap-fake.js'
-import { narrow, applyExclusions, EMPTY_MESSAGE, LANE_TEXT, POI_LABEL } from '../src/narrow.js'
+import { narrow, applyExclusions, LANE_TEXT, POI_LABEL } from '../src/narrow.js'
 import { REPLAY_EXAMPLE as EXAMPLE } from '../examples.js'
 
 const fixtures = JSON.parse(await readFile(new URL('../fixtures/replay.json', import.meta.url), 'utf8'))
@@ -44,14 +44,14 @@ test('回放跑完示例：巷段和馄饨 POI', async () => {
   assert.ok(counter.sessionCount >= 3)
 })
 
-test('对不上的方向返回空，不用最近的店顶上', async () => {
+test('标志对不上时只留估计的巷段，不用最近的店顶上（0.7 改）', async () => {
   const { adapter: map } = adapter()
   const clues = readClues('从上海市人民广场出来，往北走五百米，巷口有家药店，右拐进小巷，好像卖馄饨')
   const scene = await narrow(clues, map)
-  assert.equal(scene.empty, true)
-  assert.equal(scene.message, EMPTY_MESSAGE)
-  assert.deepEqual(scene.lanes, [])
-  assert.deepEqual(scene.mouths, [])
+  assert.equal(scene.empty, false)
+  assert.equal(scene.lanes.length, 1)
+  assert.deepEqual(scene.lanes[0].pois, [])
+  assert.match(scene.lanes[0].note, /药店/)
 })
 
 test('没有这种品类时保留巷段，不编店名', async () => {
