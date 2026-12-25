@@ -33,6 +33,16 @@ export function cnToNumber(s) {
   return seen ? total : null
 }
 
+/** 「三四百」「三五十」这类约数取两端的中点。读不懂就返回 null。 */
+function spanMidpoint(token) {
+  const m = /^([一二三四五六七八九两])([一二三四五六七八九两])(百|十)$/.exec(token || '')
+  if (!m) return null
+  const a = CN_DIGIT[m[1]]
+  const b = CN_DIGIT[m[2]]
+  if (!(a > 0 && b > a)) return null
+  return ((a + b) / 2) * (m[3] === '百' ? 100 : 10)
+}
+
 /* —— 方向词 —— */
 export const DIRECTIONS = {
   东: [90, 0],    // 方位角（度，正北为 0，顺时针）；[dx, dy] 东向单位向量
@@ -61,15 +71,27 @@ export const LANDMARK_WORDS = [
 
 /* —— 要找的店：品类 —— */
 export const FOOD_WORDS = [
-  ['馄饨', /馄饨|云吞|抄手|扁食/],
-  ['米粉', /米粉|米线|粉店|炒粉|汤粉|螺蛳粉|卖粉/],
-  ['面馆', /面馆|面店|拉面|面条|吃面|卖面|牛肉面|小面/],
-  ['包子', /包子|馒头|小笼|生煎|早点/],
+  ['馄饨', /云吞面|馄饨|云吞|抄手|扁食/],
+  ['米粉', /螺蛳粉|米粉|米线|粉店|炒粉|汤粉|卖粉/],
+  ['面馆', /炸酱面|牛肉面|拉面馆|面馆|面店|拉面|面条|吃面|卖面|小面/],
+  ['包子', /小笼包|包子|馒头|小笼|生煎|早点/],
   ['小卖部', /小卖部|杂货|零食|小卖铺/],
   ['奶茶', /奶茶|茶饮|果茶/],
-  ['咖啡', /咖啡|咖啡馆|coffee/],
-  ['面馆', /面馆|面店|拉面馆/]
+  ['咖啡', /咖啡馆|咖啡|coffee/],
+  ['面馆', /拉面馆|面馆|面店/]
 ]
+
+/* 跟大类同词的说法不单列精细原词；生煎、抄手、云吞面这类才交给下游优先搜。 */
+const FOOD_GENERIC = new Set([
+  '馄饨', '米粉', '米线', '粉店', '炒粉', '汤粉', '卖粉',
+  '面馆', '面店', '拉面馆', '吃面', '卖面',
+  '包子', '馒头', '早点',
+  '小卖部', '杂货', '零食', '小卖铺',
+  '奶茶', '茶饮', '果茶',
+  '咖啡', '咖啡馆', 'coffee'
+])
+
+const REL_LANDMARK_BEFORE = /(?:药店|药房|药铺|大药房|花店|鲜花|花铺|书店|书屋|书局|文具店|超市|便利店|小超市|公交站|公交车站|银行|信用社|榕树|大树|槐树|银杏|面馆|面店|拉面馆)(?:的|那家|这家)?$/
 
 const CTX_FOOD = /卖|吃|买|店里|要找|找的|想找|那家|好吃|味道|招牌|做的|开着的|排着队/
 const CTX_LANDMARK = /巷口|路口|拐角|转角|口上|口子|旁边|边上|对面|隔壁|标志|门口|挨着|有棵|一棵|拐进|转进/
@@ -175,6 +197,7 @@ function cleanPlace(raw) {
  *   turn: '左'|'右'|null, turnKnown: boolean,
  *   landmark: string|null, landmarkKnown: boolean,
  *   food: string|null, foodKnown: boolean,
+ *   foodTerm: string|null, relation: '对面'|'旁边'|null, unlisted: boolean,
  *   city: string|null, lane: boolean, events: Array
  * }}
  */
@@ -186,6 +209,9 @@ export function readClues(text) {
     turn: null, turnKnown: false,
     landmark: null, landmarkKnown: false,
     food: null, foodKnown: false,
+    foodTerm: null,
+    relation: null,
+    unlisted: false,
     city: null,
     lane: false,
     events: []
@@ -255,7 +281,7 @@ export function readClues(text) {
     // 距离：五百米 / 半公里 / 0.5公里 / 两百多米 / 一公里半
     re = /([0-9.]+|[零〇一幺二两俩三四五六七八九十百千半]+)\s*(多|来|左右|上下|几)?\s*(公里|千米|km|米|m|里地)(半)?/gi
     while ((m = re.exec(s))) {
-      const n = cnToNumber(m[1])
+      const n = spanMidpoint(m[1]) ?? cnToNumber(m[1])
       if (n == null || isNaN(n)) continue
       const unit = String(m[3]).toLowerCase()
       let meters
@@ -286,6 +312,8 @@ export function readClues(text) {
       const g = new RegExp(rx.source, 'g')
       while ((m = g.exec(s))) {
         if (name === '面馆' && !(landCtx && !foodCtx)) continue
+        // 「对面」里的「面」不是面馆
+        if (m[0].startsWith('面') && s[m.index - 1] === '对') continue
         push('landmark', name, m.index, m[0].length)
       }
     }
@@ -293,8 +321,33 @@ export function readClues(text) {
       const g = new RegExp(rx.source, 'g')
       while ((m = g.exec(s))) {
         if (name === '面馆' && landCtx && !foodCtx) continue
-        push('food', name, m.index, m[0].length)
+        if (m[0].startsWith('面') && s[m.index - 1] === '对') continue
+        const abs = base + m.index
+        if (isNegated(text, abs, abs + m[0].length, base)) continue
+        const term = FOOD_GENERIC.has(m[0]) ? null : m[0]
+        events.push({ pos: abs, field: 'food', value: name, len: m[0].length, term })
       }
+    }
+    // 店相对已说出的地标：在药店对面 / 药房旁边。起点句的「在人民广场旁边」不算。
+    re = /对面|旁边|边上|隔壁/g
+    while ((m = re.exec(s))) {
+      const before = s.slice(Math.max(0, m.index - 12), m.index)
+      const landmarkBefore = REL_LANDMARK_BEFORE.test(before)
+      const correction = /(?:不是|并非|改成|改为|应该是|就是)$/.test(before) || /^(?:是|就是|应该是)$/.test(before)
+      if (!landmarkBefore && !correction) continue
+      const mapped = m[0] === '对面' ? '对面' : '旁边'
+      const abs = base + m.index
+      if (isNegated(text, abs, abs + m[0].length, base)) {
+        events.push({ pos: abs, field: 'relation', value: null, len: 0 })
+      } else {
+        events.push({ pos: abs, field: 'relation', value: mapped, len: m[0].length })
+      }
+    }
+    re = /没招牌|没有招牌|无招牌|没挂招牌|(?:没(?:有)?|未)(?:被)?(?:高德(?:地图)?|地图)(?:收录|登记|标注)|(?:不|没)在(?:高德)?地图上|(?:地图|高德)(?:里|上)?查不到|地图上搜不到|地图上找不到|地图上没有|搜不到|没搜到|搜不着|未收录|没收录|没被收录|没有收录/g
+    while ((m = re.exec(s))) {
+      const abs = base + m.index
+      const listed = isNegated(text, abs, abs + m[0].length, base)
+      events.push({ pos: abs, field: 'unlisted', value: !listed, len: m[0].length })
     }
     // 忘了店名很正常，不等于忘了卖什么
     re = /(卖什么|卖啥|什么店).{0,4}(忘|不记得|记不清|想不起)|(?:忘|不记得|记不清|想不起).{0,4}(卖什么|卖啥|什么店)/g
@@ -318,9 +371,23 @@ export function readClues(text) {
     return !covers.some(c => a < c.pos + c.len && b > c.pos)
   })
   visible.sort((a, b) => a.pos - b.pos)
+  let lastFoodEnd = 0
   for (const e of visible) {
     if (e.field === 'lane') { res.lane = res.lane || e.value; continue }
     if (e.field === 'city') { res.city = e.value; continue } // 后说的城市覆盖先说的
+    if (e.field === 'relation') { res.relation = e.value; continue }
+    if (e.field === 'unlisted') { res.unlisted = e.value === true; continue }
+    if (e.field === 'food') {
+      // “吃炸酱面的那家面馆”后半句只是在说明店的类型。显式改口仍覆盖。
+      const keepSpecific = res.food === e.value && !e.term && res.foodTerm &&
+        !/(?:不对|改成|记错|其实|不是)/.test(text.slice(lastFoodEnd, e.pos)) ? res.foodTerm : null
+      lastFoodEnd = e.pos + e.len
+      res.food = e.value
+      res.foodKnown = true
+      res.foodTerm = e.value == null ? null : (e.term || keepSpecific || null)
+      continue
+    }
+    if (e.field === "meters") res.moreMeters = e.value != null && /多/.test(text.slice(e.pos, e.pos + e.len + 1))
     res[e.field] = e.value // 后说覆盖前说；null 表示明确清空
     res[e.field + 'Known'] = true
   }

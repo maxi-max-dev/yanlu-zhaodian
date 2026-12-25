@@ -14,7 +14,11 @@ const HALF = 45
 const LANE_LEN = 150
 const FOOD_RADIUS = 120
 const FOOD_BUFFER = 40
+/* 贴巷只放宽一点点。语义对得上的细分类可以进这圈，再远仍丢掉。 */
+const FOOD_SOFT = 56
 const BEARING_TOL = 60
+const PAGE_SIZE = 25
+const ANCHOR_CAP = 6
 /* 没有巷口标志时，巷口只是按距离估出来的一点，不能再要求店贴着巷段 40 米内。
  * 改为在口述的方向和距离范围里找，按离估计位置的远近最多给 3 家。 */
 const MAX_WIDE_POIS = 3
@@ -108,9 +112,44 @@ function blank() {
     band: null,
     mouths: [],
     lanes: [],
+    anchorOptions: [],
+    relation: null,
+    unlisted: false,
     error: null,
     stopped: false
   }
+}
+
+function poiAnchor(poi, arrival) {
+  if (!poi || poi.virtual || poi.id == 'virtual-mouth' || !poi.location) return null
+  const lng = Number(poi.location[0]), lat = Number(poi.location[1])
+  if (!poi.id || !Number.isFinite(lng) || !Number.isFinite(lat)) return null
+  return {
+    id: poi.id,
+    name: poi.name || '',
+    address: poi.address || '',
+    location: poi.location,
+    arrival: arrival == null || !Number.isFinite(Number(arrival)) ? null : Number(arrival)
+  }
+}
+
+function hasSameName(options) {
+  const seen = new Map()
+  for (const a of options || []) {
+    const k = String(a.name || '').replace(/\s+/g, '')
+    if (!k) continue
+    if (seen.has(k) && seen.get(k) !== a.id) return true
+    seen.set(k, a.id)
+  }
+  return false
+}
+
+function mergePois(a, b) {
+  const map = new Map()
+  for (const p of [...(a || []), ...(b || [])]) {
+    if (p && p.id && p.location) map.set(p.id, p)
+  }
+  return [...map.values()]
 }
 
 function question(field) {
@@ -212,6 +251,10 @@ export async function narrow(clues, adapter, opts = {}) {
   const scene = blank()
   if (adapter && typeof adapter.beginRound === 'function') adapter.beginRound()
   clues = clues || {}
+  scene.relation = clues.relation === '对面' || clues.relation === '旁边' ? clues.relation : null
+  scene.unlisted = !!clues.unlisted
+  const shortcut = !!(scene.relation || scene.unlisted)
+  const foodTerm = clues.foodTerm ? String(clues.foodTerm).trim() : ''
   // 嘴上说「忘了」和点「记不清」按钮等价：已知是空，就不再追问
   const skips = { ...(opts.skips || {}) }
   for (const f of ['origin', 'direction', 'meters', 'landmark', 'turn', 'food']) {
@@ -257,18 +300,20 @@ export async function narrow(clues, adapter, opts = {}) {
   const center = origin.location
   const hasDir = !!clues.direction
   const dir = hasDir ? directionBearing(clues.direction) : 0
+  // “一公里多”是下限附近的口述估算。只扩展上界，保留原下界。
+  const travel = clues.meters == null ? null : clues.meters + (clues.moreMeters ? Math.min(300, clues.meters * 0.2) : 0)
   const half = hasDir ? HALF : 180
 
-  if (!hasDir && !skips.direction) {
+  if (!hasDir && !skips.direction && !shortcut) {
     scene.ask = question('direction')
     return scene
   }
   if (hasDir) {
-    const preview = clues.meters != null ? clues.meters + meterTolerance(clues.meters) : 700
+    const preview = clues.meters != null ? travel + meterTolerance(travel) : 700
     scene.sector = { center, dir, half: HALF, radius: preview }
   }
 
-  if (clues.meters == null && !skips.meters) {
+  if (clues.meters == null && !skips.meters && !shortcut) {
     scene.ask = question('meters')
     return scene
   }
@@ -278,33 +323,64 @@ export async function narrow(clues, adapter, opts = {}) {
     tol = meterTolerance(clues.meters)
     // 口述的是步行距离；直线距离通常更短，内圈放宽到 60%
     inner = Math.max(0, Math.min(clues.meters - tol, clues.meters * 0.6))
-    outer = clues.meters + tol
-    scene.band = { center, dir, half, inner, outer }
+    outer = travel + meterTolerance(travel)
+    // 没方向时不把扇环朝北画出去。对面 / 未收录只留起点，等用户点真实地标。
+    if (hasDir) scene.band = { center, dir, half, inner, outer }
   }
 
-  if (!clues.landmark && !skips.landmark) {
+  if (!clues.landmark && !skips.landmark && !shortcut) {
     scene.ask = question('landmark')
+    return scene
+  }
+
+  // 口述的是步行距离，画在地图上要折成直线。快捷路径也用它做密集区的第二次搜索中心。
+  const guess = hasDir && clues.meters != null ? destination(center, dir, travel / WALK_DETOUR) : null
+
+  // 对面 / 旁边，或还没法画区间的未收录：只列真实地标，不追问转向和品类，也不用别的店顶上。
+  if (scene.relation || (scene.unlisted && !(hasDir && clues.meters != null))) {
+    if (clues.landmark) {
+      const listed = await listLandmarks(clues.landmark, center, clues.meters != null ? outer + 300 : 800, guess)
+      if (scene.stopped) return scene
+      scene.anchorOptions = capAnchors(listed, guess || center)
+    }
+    scene.ask = null
+    scene.mouths = []
+    scene.lanes = []
     return scene
   }
 
   let verified = []
   let unmatched = false
-  // 口述的是步行距离，画在地图上要折成直线
-  const guess = hasDir && clues.meters != null ? destination(center, dir, clues.meters / WALK_DETOUR) : null
   const virtual = () => [{
     poi: { id: 'virtual-mouth', name: '估计的巷口', address: '', location: guess },
     walk: null,
     arrival: dir,
     virtual: true
   }]
+  const anchors = []
+  const anchorIds = new Set()
+  function pushAnchor(poi, arrival) {
+    const row = poiAnchor(poi, arrival)
+    if (!row || anchorIds.has(row.id)) return
+    anchorIds.add(row.id)
+    anchors.push(row)
+  }
+
   if (clues.landmark) {
     const far = guess && clues.meters > FAR_METERS
     const radius = far ? Math.round(clues.meters * 0.8) : (clues.meters != null ? clues.meters : 800) + 300
-    const found = await tryCall(scene, adapter, 'searchNearby', clues.landmark, far ? guess : center, radius)
+    const at = far ? guess : center
+    // 一页被近处占满时，再围着估计位置搜一次。失败是失败，不当成没搜到。
+    let found = await tryCall(scene, adapter, 'searchNearby', clues.landmark, at, radius)
     if (scene.stopped) return scene
+    if ((found || []).length >= PAGE_SIZE && guess && !far) {
+      const more = await tryCall(scene, adapter, 'searchNearby', clues.landmark, guess, Math.max(300, Math.round((clues.meters || 400) * 0.5)))
+      if (scene.stopped) return scene
+      found = mergePois(found, more)
+    }
     const inside = (found || []).filter(p => p.location && inZone(p.location))
     inside.sort((a, b) => {
-      // 步行距离通常是直线的 1.2–1.3 倍：按「直线×1.25」与口述距离之差排序，只核对前 4 个
+      // 步行距离通常是直线的 1.2–1.3 倍：按「直线×1.25」与口述距离之差排序，只核对前若干个
       const da = clues.meters == null ? 0 : Math.abs(distance(center, a.location) * WALK_DETOUR - clues.meters)
       const db = clues.meters == null ? 0 : Math.abs(distance(center, b.location) * WALK_DETOUR - clues.meters)
       return da - db || String(a.id).localeCompare(String(b.id))
@@ -313,24 +389,52 @@ export async function narrow(clues, adapter, opts = {}) {
     for (const poi of take) {
       const walked = await tryCall(scene, adapter, 'walk', center, poi.location)
       if (scene.stopped) return scene
+      // 没有路线是这条路不通；抛错已经在 tryCall 里停掉，不会当成「店不存在」继续猜
       if (!walked) continue
-      if (clues.meters != null && Math.abs(walked.distance - clues.meters) > tol) continue
+      const diff = travel == null ? 0 : Math.max(0, clues.meters - walked.distance, walked.distance - travel)
+      const strict = clues.meters == null || diff <= tol
+      // 400 米和 523 米这种对得上方向、但距离出了容差的，留给人点，不自动当成巷口
+      const soft = strict || (guess && diff <= Math.max(tol * 2, clues.meters * 0.45))
+      if (!soft) continue
       if (hasDir) {
         const b0 = firstBearing(walked, center, poi.location)
         if (b0 == null || angleDiff(b0, dir) > BEARING_TOL) continue
       }
       const arrival = lastBearing(walked, center, poi.location)
       if (arrival == null) continue
-      verified.push({ poi, walk: walked, arrival })
+      if (strict) verified.push({ poi, walk: walked, arrival })
+      pushAnchor(poi, arrival)
     }
+    scene.anchorOptions = anchors.slice(0, ANCHOR_CAP)
     if (!verified.length) {
-      // 标志没对上：只画估计的巷段，不给店名
+      // 标志没对上：只画估计的巷段，不给店名。锚点只留真实地标。
       if (!guess) return fail(scene)
       unmatched = true
       verified = virtual()
+    } else if (hasSameName(scene.anchorOptions)) {
+      // 同名地标不下结论，等用户点最后一个能确定的那家
+      scene.mouths = []
+      scene.lanes = []
+      scene.ask = null
+      return scene
     }
   } else if (guess) {
     verified = virtual()
+  } else if (!shortcut && !hasDir && travel && foodTerm && skips.direction) {
+    // 只有具体品类和距离时，可以查一整圈。这里不能假设行进方向，也没有可导航的巷段。
+    const found = await tryCall(scene, adapter, 'searchNearby', foodTerm, center, outer)
+    if (scene.stopped) return scene
+    const matches = mergePois([],found || []).filter(p => p.location && inZone(p.location) && p.name?.includes(foodTerm))
+      .sort((a,b) => Math.abs(distance(center, a.location) - travel / WALK_DETOUR) -
+        Math.abs(distance(center, b.location) - travel / WALK_DETOUR))
+    if (matches.length) {
+      const group = { id: 'ring', name: '起点周围', ring: true, wide: true, path: [] }
+      group.pois = matches.slice(0, MAX_WIDE_POIS).map(p => toCandidate({p, fit: 4}, group))
+      scene.lanes.push(group)
+      scene.band = {center, dir:0, half:180, inner, outer}
+    }
+    scene.message = matches.length ? '只按距离和品类找了一圈，方向还没确认' : '还缺一个方向或巷口标志，暂时没找到相符的店。'
+    return scene
   } else {
     // 方向或距离缺一样，又没有标志，估不出巷口在哪；不默认朝北画
     scene.message = (hasDir ? '还缺一个大概距离' : '还缺一个方向') + '，或者巷口的标志，巷段没法画。'
@@ -350,7 +454,7 @@ export async function narrow(clues, adapter, opts = {}) {
     location: v.poi.location
   }))
 
-  if (!clues.turn && !skips.turn) {
+  if (!clues.turn && !skips.turn && !shortcut) {
     scene.ask = question('turn')
     return scene
   }
@@ -383,6 +487,8 @@ export async function narrow(clues, adapter, opts = {}) {
   }
 
   if (unmatched) return scene
+  // 未收录、对面、旁边：店名不能用别家顶上。估点交给 UI。
+  if (shortcut) return scene
 
   if (!clues.food && !skips.food) {
     scene.ask = question('food')
@@ -392,27 +498,96 @@ export async function narrow(clues, adapter, opts = {}) {
 
   for (const lane of scene.lanes) {
     if (lane.wide) {
-      const radius = Math.round(Math.min(500, Math.max(200, clues.meters * 0.4)))
-      const found = await tryCall(scene, adapter, 'searchNearby', clues.food, guess, radius)
-      if (scene.stopped) return scene
-      const hits = (found || []).filter(p => p.location && inZone(p.location) &&
-        (!turn || distanceToPolyline(p.location, lane.path) <= FOOD_BUFFER ||
-          angleDiff(bearing(guess, p.location), lane.bearing) <= 90))
-      hits.sort((a, b) => distance(guess, a.location) - distance(guess, b.location))
-      lane.pois = hits.slice(0, MAX_WIDE_POIS).map(p => toCandidate(p, lane))
+      const radius = Math.round(Math.min(650, Math.max(200, travel * (clues.moreMeters ? 0.48 : 0.4))))
+      const hits = await collectFood(guess, radius)
+      if (hits == null || scene.stopped) return scene
+      // 估计巷口并非真实路口。明确命名的同类店在环带内时，转向只影响排序。
+      const kept = hits.filter(row => row.p.location && inZone(row.p.location) &&
+        (!turn || row.fit >= 4 || distanceToPolyline(row.p.location, lane.path) <= FOOD_BUFFER ||
+          angleDiff(bearing(guess, row.p.location), lane.bearing) <= 90))
+      const detour = p => distance(guess, p.location) + (turn && foodTerm && angleDiff(bearing(guess, p.location), lane.bearing) > 90 ? FOOD_BUFFER : 0)
+      kept.sort((a, b) => b.fit - a.fit || detour(a.p) - detour(b.p) || String(a.p.id).localeCompare(String(b.p.id)))
+      lane.pois = kept.slice(0, MAX_WIDE_POIS).map(row => toCandidate(row, lane, distance(guess, row.p.location)))
       continue
     }
     const mid = polylineMidpoint(lane.path)
     if (!mid) continue
-    const found = await tryCall(scene, adapter, 'searchNearby', clues.food, mid, FOOD_RADIUS)
-    if (scene.stopped) return scene
-    const hits = (found || []).filter(p => p.location && distanceToPolyline(p.location, lane.path) <= FOOD_BUFFER)
-    lane.pois = hits.map(p => toCandidate(p, lane))
+    const hits = await collectFood(mid, FOOD_RADIUS)
+    if (hits == null || scene.stopped) return scene
+    const kept = []
+    for (const row of hits) {
+      if (!row.p.location) continue
+      const along = distanceToPolyline(row.p.location, lane.path)
+      const limit = row.fit >= 3 ? FOOD_SOFT : FOOD_BUFFER
+      if (along <= limit) kept.push({ ...row, along })
+    }
+    kept.sort((a, b) => b.fit - a.fit || (Math.abs(a.along - b.along) <= 1 ? 0 : a.along - b.along) || String(a.p.id).localeCompare(String(b.p.id)))
+    lane.pois = kept.map(row => toCandidate(row, lane, row.along))
   }
   return scene
 
-  function toCandidate(p, lane) {
-    return { id: p.id, name: p.name, address: p.address || '', location: p.location, label: lane.wide ? WIDE_LABEL : POI_LABEL, laneId: lane.id }
+  function fitOf(p, fromTerm) {
+    const blob = (p.name || '') + (p.type || '')
+    if (foodTerm && p.name?.includes(foodTerm)) return 4
+    if (foodTerm && (fromTerm || blob.includes(foodTerm))) return 3
+    if (foodTerm) return 1
+    return 2
+  }
+
+  async function collectFood(at, radius) {
+    if (!at) return []
+    const broad = foodTerm.endsWith('面') ? '面馆' : (clues.food ? String(clues.food).trim() : '')
+    const queries = []
+    if (foodTerm) queries.push({ kw: foodTerm, fromTerm: true })
+    if (broad && broad !== foodTerm) queries.push({ kw: broad, fromTerm: false })
+    const byId = new Map()
+    for (const q of queries) {
+      const found = await tryCall(scene, adapter, 'searchNearby', q.kw, at, radius)
+      if (scene.stopped) return null
+      for (const p of found || []) {
+        if (!p || !p.id || !p.location) continue
+        const fit = fitOf(p, q.fromTerm)
+        const prev = byId.get(p.id)
+        if (!prev || fit > prev.fit) byId.set(p.id, { p, fit })
+      }
+    }
+    return [...byId.values()]
+  }
+
+  function toCandidate(row, lane, along) {
+    const p = row.p
+    const weak = !!lane.wide || row.fit <= 1 || (along != null && along > FOOD_BUFFER)
+    return {
+      id: p.id,
+      name: p.name,
+      address: p.address || '',
+      location: p.location,
+      label: weak ? WIDE_LABEL : POI_LABEL,
+      laneId: lane.id
+    }
+  }
+
+  async function listLandmarks(keyword, at, radius, alt) {
+    let found = await tryCall(scene, adapter, 'searchNearby', keyword, at, radius)
+    if (scene.stopped) return null
+    if ((found || []).length >= PAGE_SIZE && alt) {
+      const more = await tryCall(scene, adapter, 'searchNearby', keyword, alt, Math.max(300, Math.round((clues.meters || 400) * 0.5)))
+      if (scene.stopped) return null
+      found = mergePois(found, more)
+    }
+    return (found || []).filter(p => p && p.id && p.location && p.id !== 'virtual-mouth')
+  }
+
+  function capAnchors(list, near) {
+    const rows = (list || []).slice().sort((a, b) => distance(near, a.location) - distance(near, b.location) || String(a.id).localeCompare(String(b.id)))
+    const out = []
+    for (const p of rows) {
+      const row = poiAnchor(p, null)
+      if (!row) continue
+      out.push(row)
+      if (out.length >= ANCHOR_CAP) break
+    }
+    return out
   }
 
   function inZone(point) {
@@ -426,13 +601,21 @@ export function applyExclusions(scene, excluded) {
   const ids = new Set(excluded || [])
   if (!scene) return scene
   const lanes = []
+  const seen = new Set()
   for (const lane of scene.lanes || []) {
     if (ids.has(lane.id)) continue
-    const pois = (lane.pois || []).filter(p => !ids.has(p.id))
+    const pois = (lane.pois || []).filter(p => {
+      if (ids.has(p.id) || seen.has(p.id)) return false
+      seen.add(p.id)
+      return true
+    })
+    if (lane.ring && !pois.length) continue
     lanes.push({ ...lane, pois, text: pois.length ? lane.text : LANE_TEXT })
   }
   const mouths = (scene.mouths || []).filter(m => !ids.has(m.id))
-  return { ...scene, lanes, mouths }
+  const anchorOptions = (scene.anchorOptions || []).filter(a => a && a.id && a.id !== 'virtual-mouth' && !ids.has(a.id) && a.location)
+  if (scene.lanes?.some(l => l.ring) && !lanes.length) return { ...scene, lanes, mouths, anchorOptions, message: '候选已排除，还记得哪个方向或路口吗？' }
+  return { ...scene, lanes, mouths, anchorOptions }
 }
 
 export function sceneGraphics(scene) {
@@ -446,7 +629,7 @@ export function sceneGraphics(scene) {
     markers.push({ kind: 'mouth', id: m.id, location: m.location, title: m.name || '巷口' })
   }
   for (const lane of scene.lanes || []) {
-    polylines.push({ kind: 'lane', id: lane.id, path: lane.path })
+    if (!lane.ring) polylines.push({ kind: 'lane', id: lane.id, path: lane.path })
     for (const p of lane.pois || []) {
       markers.push({ kind: 'poi', id: p.id, location: p.location, title: p.name, label: p.label })
     }

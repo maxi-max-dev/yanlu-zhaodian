@@ -29,9 +29,13 @@ export function clueSignature(clues, chosen, skips) {
     city: c.city || null,
     direction: c.direction || null,
     meters: c.meters == null ? null : c.meters,
+    moreMeters: !!c.moreMeters,
     turn: c.turn || null,
     landmark: c.landmark || null,
     food: c.food || null,
+    foodTerm: c.foodTerm || null,
+    relation: c.relation === '对面' || c.relation === '旁边' ? c.relation : null,
+    unlisted: !!c.unlisted,
     chosen: chosen && chosen.id || null,
     skips: Object.keys(skips || {}).filter(k => skips[k]).sort()
   })

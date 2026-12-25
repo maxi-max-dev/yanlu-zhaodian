@@ -8,22 +8,17 @@ import { arcPoints } from './geo.js'
  *   walk(from, to)                           → 步行路线（总距离 + steps）
  *   drawing                                  → 画圈/扇形/折线/标记的薄封装
  *
- * 所有高德调用都经过一个计数器：每轮找店上限 12 次、每次页面会话上限 60 次、
- * 相邻调用间隔 ≥300ms、失败不重试。
+ * 所有高德调用都经过一个计数器：每次页面会话上限 60 次、
+ * 相邻调用间隔 ≥300ms（并发也串成一队）、失败不重试。本轮不设次数硬上限。
  */
 
 /* ——— 调用计数器 ——— */
 
 export const LIMITS = {
-  perRound: 12,       // 每轮找店上限
   perSession: 60,     // 整个页面会话上限
   minIntervalMs: 300, // 相邻调用最小间隔
-  maxWalkRoutes: 4    // 每轮最多条步行路线
+  maxWalkRoutes: 6    // 每轮最多条步行路线
 }
-
-/* 每轮 12 次的账（窄化一轮最坏情况）：
- *   起点检索 1 + 地标周边 1 + 地标步行核对 4 + 巷段贴路 3 + 品类周边 3 = 12
- * maxWalkRoutes 从 6 降到 4 正是为了让「贴路」挤进这张表。 */
 
 /**
  * 创建一个高德调用计数器。
@@ -37,13 +32,32 @@ export function createCallCounter(opts = {}) {
   let sessionCount = 0
   let roundCount = 0
   let lastAt = -Infinity
-  let roundPromise = Promise.resolve()
+  let tail = Promise.resolve()
   const listeners = new Set()
 
   function notify() {
     for (const fn of listeners) {
       try { fn({ session: sessionCount, round: roundCount }) } catch (e) { /* ignore */ }
     }
+  }
+
+  function sessionLimit() {
+    const err = new Error('本次页面会话的高德调用次数已用完（上限 ' + LIMITS.perSession + ' 次），请刷新页面再来一轮。')
+    err.code = 'LIMIT_SESSION'
+    return err
+  }
+
+  async function admit(opts = {}) {
+    const countsRound = opts.round !== false
+    if (sessionCount >= LIMITS.perSession) throw sessionLimit()
+    const wait = Math.max(0, LIMITS.minIntervalMs - (now() - lastAt))
+    if (wait > 0) await sleep(wait)
+    if (sessionCount >= LIMITS.perSession) throw sessionLimit()
+    lastAt = now()
+    sessionCount++
+    if (countsRound) roundCount++
+    notify()
+    return { session: sessionCount, round: roundCount }
   }
 
   const counter = {
@@ -60,32 +74,18 @@ export function createCallCounter(opts = {}) {
     },
 
     /**
-     * 取得一次调用的许可。超过上限则 reject（不重试）。
+     * 取得一次调用的许可。超过会话上限则 reject，不重试。
+     * 并发调用排成一队：间隔和 60 次上限都按实际执行顺序算，不漏计。
      *
      * @param {object} [opts]
-     * @param {boolean} [opts.round=true] 是否计入「每轮 12 次」。
-     *   false = 用户点击触发的调用（如确认卡详情、逆地理编码）：只吃页面会话的 60 次，
-     *   不占用本轮找店的 12 次额度，因为这一轮已经找完了。
+     * @param {boolean} [opts.round=true] 是否计入本轮计数。
+     *   false = 用户点击触发的调用（如确认卡详情、逆地理编码）：只吃页面会话的 60 次。
+     *   本轮不再设硬上限。
      */
     async acquire(opts = {}) {
-      const countsRound = opts.round !== false
-      if (sessionCount >= LIMITS.perSession) {
-        const err = new Error('本次页面会话的高德调用次数已用完（上限 ' + LIMITS.perSession + ' 次），请刷新页面再来一轮。')
-        err.code = 'LIMIT_SESSION'
-        throw err
-      }
-      if (countsRound && roundCount >= LIMITS.perRound) {
-        const err = new Error('这一轮找店的高德调用次数已用完（上限 ' + LIMITS.perRound + ' 次），请先缩小范围再试。')
-        err.code = 'LIMIT_ROUND'
-        throw err
-      }
-      const wait = Math.max(0, LIMITS.minIntervalMs - (now() - lastAt))
-      if (wait > 0) await sleep(wait)
-      lastAt = now()
-      sessionCount++
-      if (countsRound) roundCount++
-      notify()
-      return { session: sessionCount, round: roundCount }
+      const job = tail.then(() => admit(opts))
+      tail = job.then(() => {}, () => {})
+      return job
     }
   }
   return counter
@@ -291,7 +291,7 @@ export function createAmapAdapter({ AMap, counter, map = null }) {
    * POI 详情（「就是这家」确认卡）。
    * 高德 JS API 2.0：new AMap.PlaceSearch({ extensions: 'all' }).getDetails(id, cb)（12-18 实测方法名带 s）
    * 回调 (status, result) → result.poiList.pois[0]，字段缺不缺都有，取到啥算啥。
-   * 用户点击触发：计入页面会话 60 次，不计入本轮 12 次。
+   * 用户点击触发：计入页面会话 60 次，不计入本轮计数。
    */
   function poiDetail(id) { return once('d', [String(id || '')], () => poiDetailRaw(id)) }
   async function poiDetailRaw(id) {
