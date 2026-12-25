@@ -1,14 +1,21 @@
-import { project, arcPoints } from './geo.js'
+import { project, arcPoints, METRES_PER_DEGREE } from './geo.js'
 
 /** 回放地图：只画线索几何，不画虚构街道底图。 */
-export function mountReplay(canvas, onPick) {
+export function mountReplay(canvas, onPick, onPoint) {
   const ctx = canvas.getContext('2d')
+  const ownerDoc = () => canvas.ownerDocument || globalThis.document || null
+  const ownerWin = () => {
+    const doc = ownerDoc()
+    return (doc && doc.defaultView) || globalThis.window || null
+  }
   let graphics = null
   let screenMarkers = []
+  let lastFrame = null
+  let pickMode = false
 
   function resize() {
     const rect = canvas.getBoundingClientRect()
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const dpr = Math.min((ownerWin() && ownerWin().devicePixelRatio) || 1, 2)
     const w = Math.max(1, Math.round(rect.width * dpr))
     const h = Math.max(1, Math.round(rect.height * dpr))
     if (canvas.width !== w || canvas.height !== h) {
@@ -24,6 +31,7 @@ export function mountReplay(canvas, onPick) {
   }
 
   function pointsOf(g) {
+    if (g.focus && g.focus.length >= 2) return g.focus.filter(Boolean)
     const pts = []
     for (const m of g.markers || []) if (m.location) pts.push(m.location)
     for (const line of g.polylines || []) for (const p of line.path || []) if (p) pts.push(p)
@@ -50,7 +58,7 @@ export function mountReplay(canvas, onPick) {
     ctx.fillStyle = '#8ea4b8'
     ctx.font = `${Math.round(15 * dpr)}px "Iowan Old Style", Palatino, "Songti SC", serif`
     if (!pts.length) {
-      ctx.fillText('说一个起点，地图从那里开始收。', 28 * dpr, 48 * dpr)
+      lastFrame = null
       return
     }
     const anchor = pts[0]
@@ -62,13 +70,19 @@ export function mountReplay(canvas, onPick) {
       minY = Math.min(minY, y)
       maxY = Math.max(maxY, y)
     }
-    const pad = 52 * dpr
-    const spanX = Math.max(80, maxX - minX)
-    const spanY = Math.max(80, maxY - minY)
-    const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanY)
+    const doc = ownerDoc()
+    const ticket = doc && doc.querySelector ? doc.querySelector('.ticket') : null
+    const edge = Math.min(h, (ticket?.getBoundingClientRect().top ?? h / dpr) * dpr)
+    const top = Math.min(105 * dpr, edge * 0.44), bottom = Math.max(top + 1, edge - 50 * dpr)
+    const span = g.focus?.length ? 40 : 80
+    const scale = Math.max(0.001, Math.min((w - 96 * dpr) / Math.max(span, maxX - minX),
+      (bottom - top) / Math.max(span, maxY - minY)))
+    const sx = (w - (minX + maxX) * scale) / 2
+    const sy = (top + bottom + (minY + maxY) * scale) / 2
+    lastFrame = { origin: anchor, scale, sx, sy, dpr }
     const toXY = (lnglat) => {
       const [x, y] = project(anchor, lnglat)
-      return [pad + (x - minX) * scale, h - pad - (y - minY) * scale]
+      return [sx + x * scale, sy - y * scale]
     }
     const trace = (lnglats) => {
       lnglats.forEach((p, i) => {
@@ -115,21 +129,53 @@ export function mountReplay(canvas, onPick) {
       ctx.stroke()
     }
 
-    const kindColor = { origin: '#f4f7fb', mouth: '#d7c4a3', poi: '#ff6b4a' }
+    if (g.focus?.length === 2 && g.markers.some(m => m.kind === 'guess')) {
+      ctx.beginPath()
+      trace(g.focus)
+      ctx.setLineDash([4 * dpr, 6 * dpr])
+      ctx.strokeStyle = '#9eb7c1'
+      ctx.lineWidth = 1.5 * dpr
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+    const kindColor = { origin: '#f4f7fb', mouth: '#d7c4a3', poi: '#ff6b4a', anchor: '#d7c4a3', guess: '#c23b32' }
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
+    const placed = []
     for (const m of g.markers || []) {
       if (!m.location) continue
       const [x, y] = toXY(m.location)
       screenMarkers.push({ id: m.id, kind: m.kind, title: m.title, x: x / dpr, y: y / dpr })
       ctx.beginPath()
-      ctx.fillStyle = kindColor[m.kind] || '#fff'
-      ctx.arc(x, y, (m.kind === 'poi' ? 7 : 5) * dpr, 0, Math.PI * 2)
-      ctx.fill()
+      if (m.kind === 'guess') {
+        ctx.strokeStyle = '#ff8c66'
+        ctx.lineWidth = 2 * dpr
+        ctx.setLineDash([4 * dpr, 3 * dpr])
+        ctx.arc(x, y, 8 * dpr, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.setLineDash([])
+      } else if (m.kind === 'anchor') {
+        ctx.fillStyle = '#d7c4a3'
+        ctx.fillRect(x - 6 * dpr, y - 6 * dpr, 12 * dpr, 12 * dpr)
+      } else {
+        ctx.fillStyle = kindColor[m.kind] || '#fff'
+        ctx.arc(x, y, (m.kind === 'poi' ? 7 : 5) * dpr, 0, Math.PI * 2)
+        ctx.fill()
+      }
       if (m.title) {
         ctx.fillStyle = '#e7eef6'
         ctx.font = `${Math.round(13 * dpr)}px "PingFang SC", "Avenir Next", sans-serif`
-        ctx.fillText(m.title, x + 10 * dpr, y)
+        const title = m.kind === 'guess' ? '推测位置' : m.title.replace(/^模拟 · /, '')
+        const textW = ctx.measureText(title).width
+        let tx = x + 12 * dpr
+        if (tx + textW > w - 8 * dpr) tx = Math.max(8 * dpr, x - 12 * dpr - textW)
+        let ty = m.kind === 'guess' ? y + 20 * dpr : m.kind === 'anchor' ? y - 18 * dpr : y
+        for (const prev of placed) {
+          if (Math.abs(prev.x - tx) < textW && Math.abs(prev.y - ty) < 16 * dpr) ty += 18 * dpr
+        }
+        if (ty > h - 8 * dpr) ty = Math.max(16 * dpr, y - 18 * dpr)
+        placed.push({ x: tx, y: ty })
+        ctx.fillText(title, tx, ty)
       }
     }
 
@@ -138,7 +184,7 @@ export function mountReplay(canvas, onPick) {
     while (metres * scale < 48 * dpr) metres *= 2
     const bar = metres * scale
     const bx = 24 * dpr
-    const by = h - 26 * dpr
+    const by = edge - 12 * dpr
     ctx.strokeStyle = '#e7eef6'
     ctx.lineWidth = 2 * dpr
     ctx.beginPath()
@@ -150,18 +196,44 @@ export function mountReplay(canvas, onPick) {
     ctx.fillText(metres + ' 米', bx, by - 12 * dpr)
   }
 
+  function unproject(cssX, cssY) {
+    const f = lastFrame
+    if (!f || !f.scale) return null
+    const x = cssX * f.dpr
+    const y = cssY * f.dpr
+    const east = (x - f.sx) / f.scale
+    const north = (f.sy - y) / f.scale
+    const lat = f.origin[1] + north / METRES_PER_DEGREE
+    const cos = Math.cos(f.origin[1] * Math.PI / 180)
+    const lng = f.origin[0] + east / (METRES_PER_DEGREE * (cos || 1))
+    return [lng, lat]
+  }
+
   canvas.addEventListener('click', (ev) => {
-    if (!onPick) return
     const rect = canvas.getBoundingClientRect()
     const x = ev.clientX - rect.left
     const y = ev.clientY - rect.top
+    if (pickMode && onPoint) {
+      const lnglat = unproject(x, y)
+      if (lnglat) onPoint(lnglat)
+      return
+    }
+    if (!onPick) return
     let best = null, bestD = 18
     for (const m of screenMarkers) {
       const d = Math.hypot(m.x - x, m.y - y)
       if (d < bestD) { best = m; bestD = d }
     }
-    if (best && best.kind !== 'origin') onPick(best)
+    if (best && best.kind !== 'origin' && best.kind !== 'anchor' && best.kind !== 'guess') onPick(best)
   })
 
-  return { setGraphics, resize }
+  const doc = ownerDoc()
+  const viewWin = ownerWin()
+  const ticket = doc && doc.querySelector ? doc.querySelector('.ticket') : null
+  if (ticket && viewWin && viewWin.ResizeObserver) new viewWin.ResizeObserver(draw).observe(ticket)
+  return {
+    setGraphics,
+    resize,
+    setPickMode(v) { pickMode = !!v }
+  }
 }

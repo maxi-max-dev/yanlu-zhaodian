@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { readClues } from '../src/engine.js'
-import { createCallCounter } from '../src/amap-adapter.js'
+import { createCallCounter, LIMITS } from '../src/amap-adapter.js'
 import { createFakeAdapter } from '../src/amap-fake.js'
 import { narrow, applyExclusions, LANE_TEXT, POI_LABEL } from '../src/narrow.js'
 import { REPLAY_EXAMPLE as EXAMPLE } from '../examples.js'
@@ -40,7 +40,7 @@ test('回放跑完示例：巷段和馄饨 POI', async () => {
   assert.equal(scene.lanes[0].pois[0].id, 'fx-wonton')
   assert.equal(scene.lanes[0].pois[0].name, '巷里馄饨')
   assert.equal(scene.lanes[0].pois[0].label, POI_LABEL)
-  assert.ok(counter.sessionCount <= 12)
+  assert.ok(counter.sessionCount <= LIMITS.perSession)
   assert.ok(counter.sessionCount >= 3)
 })
 

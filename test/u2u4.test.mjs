@@ -142,26 +142,28 @@ test('品类搜索用贴路后的巷段中点', async () => {
 
 /* ——— 调用账 ——— */
 
-test('用 fake 跑完整示例，整轮调用不超过 12 次', async () => {
+test('用 fake 跑完整示例，调用计入会话且不超过 60 次', async () => {
   const { counter, adapter: map } = adapter()
   const scene = await narrow(readClues(EXAMPLE.lines.join('。')), map)
   assert.equal(scene.empty, false)
-  assert.ok(counter.roundCount <= 12, '整轮调用超了：' + counter.roundCount)
-  assert.ok(counter.sessionCount <= 12)
+  assert.ok(counter.roundCount <= LIMITS.perSession, '整轮调用超了：' + counter.roundCount)
+  assert.ok(counter.sessionCount <= LIMITS.perSession)
   assert.ok(counter.roundCount >= 3)
+  assert.equal(counter.sessionCount, counter.roundCount)
 })
 
-test('最坏情况也守住 12 次：3 个巷口 × (核对 + 贴路) + 品类', async () => {
-  // 4 个地标候选都过核对（4 次 walk）+ 3 个巷口贴路（3 次 walk）+ 3 次品类 + 1 起点 + 1 地标周边 = 12
+test('示例窄化不超过会话 60 次', async () => {
   const t = 0
   const counter = createCallCounter({ now: () => t, sleep: async () => {} })
   const map = createFakeAdapter({ fixtures, counter })
   const scene = await narrow(readClues(EXAMPLE.lines.join('。')), map)
-  assert.ok(counter.roundCount <= LIMITS.perRound)
+  assert.equal(scene.stopped, false)
+  assert.ok(counter.sessionCount <= LIMITS.perSession)
+  assert.ok(counter.sessionCount >= 3)
 })
 
-test('LIMITS.maxWalkRoutes 是 4（给贴路留出额度）', () => {
-  assert.equal(LIMITS.maxWalkRoutes, 4)
+test('LIMITS.maxWalkRoutes 是 6', () => {
+  assert.equal(LIMITS.maxWalkRoutes, 6)
 })
 
 /* ——— U4：计数器 acquire({ round: false }) ——— */
@@ -178,13 +180,15 @@ test('acquire({ round: false }) 不占本轮额度，但占会话额度', async 
   assert.equal(counter.sessionCount, 2, '该占会话额度')
 })
 
-test('acquire({ round: false }) 在本轮已满 12 次时仍然放行', async () => {
+test('本轮超过 12 次不再硬拦；round:false 仍不占本轮计数', async () => {
   let t = 0
   const counter = createCallCounter({ now: () => t, sleep: async (ms) => { t += ms } })
-  for (let i = 0; i < LIMITS.perRound; i++) await counter.acquire()
-  await assert.rejects(counter.acquire(), (err) => err.code === 'LIMIT_ROUND')
-  await counter.acquire({ round: false }) // 不该被本轮上限拦住
+  for (let i = 0; i < 13; i++) await counter.acquire()
+  assert.equal(counter.roundCount, 13)
   assert.equal(counter.sessionCount, 13)
+  await counter.acquire({ round: false })
+  assert.equal(counter.roundCount, 13)
+  assert.equal(counter.sessionCount, 14)
 })
 
 test('acquire({ round: false }) 到会话 60 次照样拦', async () => {

@@ -1,0 +1,3301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="application-version" content="0.8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>沿路找店</title>
+  <link rel="icon" href="data:,">
+  <style>:root {
+  --night: #102033;
+  --ink: #e7eef6;
+  --muted: #8ea4b8;
+  --ticket: #f4f1e6;
+  --ticket-ink: #1d2a24;
+  --line: #d5cbb6;
+  --amber: #ffb703;
+  --sky: #7ec8ff;
+  --coral: #ff6b4a;
+  --stamp: #c23b32;
+  --shadow: 0 18px 50px rgba(0, 0, 0, .28);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--night);
+  color: var(--ink);
+  font: 15px/1.45 "Avenir Next", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+}
+button, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+}
+
+.top {
+  position: fixed; z-index: 3; top: 16px; left: 16px; right: 16px;
+  display: flex; align-items: flex-start; gap: 12px; pointer-events: none;
+}
+.brand { pointer-events: auto; }
+.eyebrow {
+  margin: 0; letter-spacing: .22em; font-size: 11px; color: var(--amber);
+}
+h1 {
+  margin: 0; font: 600 28px/1 "Iowan Old Style", Palatino, "Songti SC", serif;
+  color: var(--ink);
+}
+.stamp {
+  margin: 4px 0 0; pointer-events: none;
+  border: 2px solid var(--stamp); color: var(--stamp);
+  padding: 2px 8px; border-radius: 4px; font-size: 13px; letter-spacing: .08em;
+  transform: rotate(-6deg);
+}
+.stamp[hidden] { display: none; }
+.calls {
+  margin: 6px 0 0 auto; color: var(--muted); font-size: 12px;
+  background: rgba(16, 32, 51, .72); padding: 4px 8px; border-radius: 999px;
+}
+
+#stage { position: fixed; inset: 0; }
+#replay, #amap { position: absolute; inset: 0; width: 100%; height: 100%; }
+#amap[hidden], #replay[hidden] { display: none; }
+.caption {
+  position: absolute; left: 50%; top: 76px; transform: translateX(-50%);
+  margin: 0; min-height: 1.2em; max-width: min(36rem, calc(100% - 24px));
+  padding: 0 8px;
+  text-align: center; font: 600 clamp(16px, 4vw, 22px)/1.35 "Iowan Old Style", Palatino, "Songti SC", serif;
+  color: var(--ink); text-shadow: 0 2px 16px #000;
+  overflow-wrap: anywhere;
+}
+
+.ticket {
+  position: fixed; z-index: 4; left: 50%; bottom: 16px; transform: translateX(-50%);
+  width: min(640px, calc(100% - 24px)); max-height: min(52vh, 460px); overflow: auto;
+  background:
+    radial-gradient(circle at 12px 0, transparent 10px, var(--ticket) 11px) left top / 24px 12px repeat-x,
+    var(--ticket);
+  color: var(--ticket-ink);
+  padding: 18px 16px 12px;
+  border-radius: 0 0 14px 14px;
+  box-shadow: var(--shadow);
+}
+.prompt { margin: 0 0 8px; font-weight: 650; }
+.log { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0 0 8px; padding: 0; color: #5d6b62; font-size: 13px; }
+.log li { display: inline; }
+.log li + li::before { content: " · "; }
+.results { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.candidate, .mouth {
+  margin: 0; padding: 8px 10px; background: #fffdf8; border: 1px solid var(--line); border-radius: 10px;
+}
+.poi { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: baseline; }
+.tag { color: var(--coral); font-size: 12px; }
+.addr { color: #6d7a72; font-size: 12px; }
+.lane-head { margin: 0 0 6px; font-weight: 650; }
+.approx { margin-left: 4px; font-weight: 400; font-size: 12px; color: #8a7a5c; }
+.card {
+  margin: 8px 0 0; padding: 8px 10px;
+  background: #f6f2e6; border: 1px solid var(--line); border-left: 3px solid var(--amber);
+  border-radius: 8px;
+}
+.card strong { display: block; margin-bottom: 2px; }
+.card-line { margin: 2px 0; font-size: 13px; color: #4d5a51; overflow-wrap: anywhere; }
+.card-nav { display: inline-block; margin-top: 6px; font-size: 13px; color: #2f6f4f; }
+.anchor-box {
+  margin: 0; padding: 8px 10px; background: #fffdf8; border: 1px solid var(--line); border-radius: 10px;
+}
+.anchor-box p { margin: 0 0 6px; }
+.anchor-choice {
+  display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: baseline;
+  margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line);
+}
+.coord { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.guess-note { color: #8a5a32; font-size: 12px; }
+.metres-input { width: 5.5em; border-radius: 999px; border: 1px solid #c9bfa8; padding: 6px 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.chip, .ticket button {
+  border: 1px solid #c9bfa8; background: #fff; color: var(--ticket-ink);
+  border-radius: 999px; padding: 6px 12px;
+}
+.ticket button[type="submit"], #demo { background: #1d2a24; color: var(--ticket); border-color: #1d2a24; }
+textarea {
+  width: 100%; resize: vertical; min-height: 52px; border-radius: 10px;
+  border: 1px solid var(--line); background: #fff; color: var(--ticket-ink); padding: 8px 10px;
+}
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.note, .status { margin: 8px 0 0; color: #6d7a72; font-size: 12px; }
+.status:empty { display: none; }
+
+.pin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #102033; }
+.pin-origin { background: #f4f7fb; }
+.pin-mouth { background: #d7c4a3; }
+.pin-poi { background: #ff6b4a; }
+.pin-anchor { background: #d7c4a3; border-radius: 2px; }
+.pin-guess { background: transparent; border-style: dashed; border-color: var(--stamp); }
+
+@media (max-width: 700px) {
+  h1 { font-size: 22px; }
+  .calls { font-size: 11px; }
+  .caption { top: 64px; }
+  .ticket { max-height: 58vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto; }
+}
+.top { align-items: center; gap: 8px }
+.top .stamp { font-size: 12px; color: #f39976; border-color: currentColor }
+.anchor-box { font-size: 14px }
+.anchor-box .chips { gap: 5px }
+.anchor-box button { padding: 5px 10px }
+.anchor-box button[aria-pressed=true], #anchor-demo { background: #1b5a4b; color: #fff; border-color: #1b5a4b }
+.coord, .chosen-place { display: flex; gap: 6px; align-items: center; justify-content: space-between }
+.chosen-place { font-weight: 600; flex-wrap: wrap }
+.chosen-place button { font-size: 12px; font-weight: 400 }
+.coord { font-size: 12px; color: #32483e }
+.coord button { flex-shrink: 0 }
+.anchor-choice:last-child { margin-bottom: 0; padding-bottom: 0; border: 0 }
+.anchor-choice button { margin-left: auto }
+.anchor-box:has(#unlisted-path) { background: none; border: none; padding: 0 }
+@media(max-width: 700px) {
+  .ticket {padding: 12px; font-size:14px}
+  .anchor-box {padding: 8px; font-size: 13px}
+  .anchor-box button, .ticket .row button { padding: 6px 9px }
+  .anchor-box .coord { font-size: 11px }
+  .ticket .row { gap: 5px }
+  .top {left:12px;right:12px}
+  .top .stamp { font-size: 11px }
+}
+.pin-anchor, .pin-guess {width: 20px; height: 20px; border: 3px solid #fff; box-shadow: 0 0 0 2px #215549, 0 1px 7px #2228; background: #145c50}
+.pin-guess {background: #ffe4cf80; border: 3px dashed #c23b32; box-shadow: 0 0 0 2px #fff}
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <p class="eyebrow">边说边找</p>
+      <h1>沿路找店</h1>
+    </div>
+    <p id="mode-flag" class="stamp">回放，未连高德</p>
+    <p id="call-count" class="calls">本次已调用高德 0 次</p>
+  </header>
+  <main id="stage">
+    <canvas id="replay" aria-label="回放地图"></canvas>
+    <div id="amap" hidden></div>
+    <p id="caption" class="caption" aria-live="polite"></p>
+  </main>
+  <section class="ticket" aria-label="口述">
+    <p id="prompt" class="prompt">从哪里出来的？</p>
+    <ol id="log" class="log" aria-label="已说内容"></ol>
+    <div id="results" class="results"></div>
+    <div id="chips" class="chips"></div>
+    <form id="say-form">
+      <label class="sr-only" for="say">口述</label>
+      <textarea id="say" rows="2" placeholder="从哪出来，往哪走，多远，巷口有什么，往哪拐，卖什么"></textarea>
+      <div class="row">
+        <button type="button" id="mic">话筒</button>
+        <button type="submit">说完这句</button>
+      </div>
+    </form>
+    <p id="mic-note" class="note">浏览器语音识别可能由浏览器厂商在线处理。</p>
+    <div class="row">
+      <button type="button" id="undo">撤回上一句</button>
+      <button type="button" id="correct">改口</button>
+      <button type="button" id="reset">重来</button>
+      <button type="button" id="demo">播放口述示例</button>
+      <button type="button" id="anchor-demo">药店对面</button>
+    </div>
+    <p id="status" class="status" aria-live="polite"></p>
+  </section>
+  <script>window.AMAP_CONFIG = window.AMAP_CONFIG || { key: '', securityJsCode: '' };</script>
+  
+  <script type="module">(() => {
+  // geo.js
+  var METRES_PER_DEGREE = Math.PI * 6371e3 / 180;
+  function project(origin, point) {
+    const lng = point[0], lat = point[1];
+    const olng = origin[0], olat = origin[1];
+    return [
+      (lng - olng) * METRES_PER_DEGREE * Math.cos(olat * Math.PI / 180),
+      (lat - olat) * METRES_PER_DEGREE
+    ];
+  }
+  function distance(a, b) {
+    const dx = (a[0] - b[0]) * METRES_PER_DEGREE * Math.cos((a[1] + b[1]) / 2 * Math.PI / 180);
+    const dy = (a[1] - b[1]) * METRES_PER_DEGREE;
+    return Math.hypot(dx, dy);
+  }
+  function bearing(a, b) {
+    const dx = (b[0] - a[0]) * METRES_PER_DEGREE * Math.cos((a[1] + b[1]) / 2 * Math.PI / 180);
+    const dy = (b[1] - a[1]) * METRES_PER_DEGREE;
+    return (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+  }
+  function angleDiff(a, b) {
+    const d = Math.abs(((a - b) % 360 + 540) % 360 - 180);
+    return d;
+  }
+  function bearingVector(deg) {
+    const r = deg * Math.PI / 180;
+    return [Math.sin(r), Math.cos(r)];
+  }
+  function destination(origin, deg, metres) {
+    const [east, north] = bearingVector(deg);
+    const cos = Math.cos(origin[1] * Math.PI / 180);
+    return [
+      origin[0] + east * metres / METRES_PER_DEGREE / cos,
+      origin[1] + north * metres / METRES_PER_DEGREE
+    ];
+  }
+  function arcPoints(origin, dir, halfAngle, radius, steps = 24) {
+    const pts = [];
+    const start = dir - halfAngle;
+    const span = halfAngle * 2;
+    const r = Math.max(0, radius);
+    for (let i = 0; i <= steps; i++) pts.push(destination(origin, start + span * i / steps, r));
+    return pts;
+  }
+  function inSector(point, origin, dir, halfAngle, radius) {
+    const d = distance(origin, point);
+    if (d > radius) return false;
+    if (d < 1e-6) return true;
+    return angleDiff(bearing(origin, point), dir) <= halfAngle;
+  }
+  function inBand(point, origin, dir, halfAngle, inner, outer) {
+    const d = distance(origin, point);
+    if (d < inner || d > outer) return false;
+    if (d < 1e-6) return true;
+    return angleDiff(bearing(origin, point), dir) <= halfAngle;
+  }
+  function distanceToPolyline(point, path) {
+    if (!path || path.length === 0) return Infinity;
+    if (path.length === 1) return distance(path[0], point);
+    let best = Infinity;
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = project(path[i], path[i + 1]);
+      const b = project(path[i + 1], path[i + 1]);
+      const p = project(path[i], point);
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const len2 = dx * dx + dy * dy;
+      let t = len2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const cx = a[0] + t * dx, cy = a[1] + t * dy;
+      best = Math.min(best, Math.hypot(p[0] - cx, p[1] - cy));
+    }
+    return best;
+  }
+  function polylineMidpoint(path) {
+    if (!path || !path.length) return null;
+    if (path.length === 1) return path[0];
+    const segs = [];
+    let total = 0;
+    for (let i = 0; i < path.length - 1; i++) {
+      const d = distance(path[i], path[i + 1]);
+      segs.push(d);
+      total += d;
+    }
+    if (!total) return path[0];
+    let acc = 0;
+    for (let i = 0; i < segs.length; i++) {
+      if (acc + segs[i] >= total / 2) {
+        const t = (total / 2 - acc) / (segs[i] || 1);
+        const [x0, y0] = project(path[i], path[i + 1]);
+        const [x1, y1] = project(path[i + 1], path[i + 1]);
+        const mx = x0 + (x1 - x0) * t, my = y0 + (y1 - y0) * t;
+        return [
+          path[i][0] + (path[i + 1][0] - path[i][0]) * t,
+          path[i][1] + (path[i + 1][1] - path[i][1]) * t
+        ];
+      }
+      acc += segs[i];
+    }
+    return path[path.length - 1];
+  }
+  function lanePath(point, arrivalBearing, radius, length, turn) {
+    const dir = turn === "右" ? (arrivalBearing + 90) % 360 : turn === "左" ? (arrivalBearing + 270) % 360 : arrivalBearing;
+    const v = bearingVector(dir);
+    const back = bearingVector((arrivalBearing + 180) % 360);
+    const p0 = [
+      point[0] + back[0] * 25 / METRES_PER_DEGREE / Math.cos(point[1] * Math.PI / 180),
+      point[1] + back[1] * 25 / METRES_PER_DEGREE
+    ];
+    const mid = [
+      point[0] + v[0] * (length * 0.55) / METRES_PER_DEGREE / Math.cos(point[1] * Math.PI / 180),
+      point[1] + v[1] * (length * 0.55) / METRES_PER_DEGREE
+    ];
+    const end = [
+      point[0] + v[0] * length / METRES_PER_DEGREE / Math.cos(point[1] * Math.PI / 180),
+      point[1] + v[1] * length / METRES_PER_DEGREE
+    ];
+    return { path: [p0, mid, end], bearing: dir, radius };
+  }
+  function polylineBearing(path) {
+    if (!path || path.length < 2) return null;
+    return bearing(path[0], path[path.length - 1]);
+  }
+  function polylineLength(path) {
+    if (!path || path.length < 2) return 0;
+    let total = 0;
+    for (let i = 0; i < path.length - 1; i++) total += distance(path[i], path[i + 1]);
+    return total;
+  }
+  function truncatePolyline(path, maxMetres) {
+    if (!path || !path.length) return [];
+    if (path.length === 1) return [path[0]];
+    let acc = 0;
+    const out = [path[0]];
+    for (let i = 0; i < path.length - 1; i++) {
+      const seg = distance(path[i], path[i + 1]);
+      if (acc + seg <= maxMetres) {
+        acc += seg;
+        out.push(path[i + 1]);
+        continue;
+      }
+      const remain = maxMetres - acc;
+      const t = seg > 0 ? remain / seg : 0;
+      out.push([
+        path[i][0] + (path[i + 1][0] - path[i][0]) * t,
+        path[i][1] + (path[i + 1][1] - path[i][1]) * t
+      ]);
+      return out;
+    }
+    return out;
+  }
+
+  // amap-adapter.js
+  var LIMITS = {
+    perSession: 60,
+    // 整个页面会话上限
+    minIntervalMs: 300,
+    // 相邻调用最小间隔
+    maxWalkRoutes: 6
+    // 每轮最多条步行路线
+  };
+  function createCallCounter(opts = {}) {
+    const now = opts.now || (() => Date.now());
+    const sleep2 = opts.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+    let sessionCount = 0;
+    let roundCount = 0;
+    let lastAt = -Infinity;
+    let tail = Promise.resolve();
+    const listeners = /* @__PURE__ */ new Set();
+    function notify() {
+      for (const fn of listeners) {
+        try {
+          fn({ session: sessionCount, round: roundCount });
+        } catch (e) {
+        }
+      }
+    }
+    function sessionLimit() {
+      const err = new Error("本次页面会话的高德调用次数已用完（上限 " + LIMITS.perSession + " 次），请刷新页面再来一轮。");
+      err.code = "LIMIT_SESSION";
+      return err;
+    }
+    async function admit(opts2 = {}) {
+      const countsRound = opts2.round !== false;
+      if (sessionCount >= LIMITS.perSession) throw sessionLimit();
+      const wait = Math.max(0, LIMITS.minIntervalMs - (now() - lastAt));
+      if (wait > 0) await sleep2(wait);
+      if (sessionCount >= LIMITS.perSession) throw sessionLimit();
+      lastAt = now();
+      sessionCount++;
+      if (countsRound) roundCount++;
+      notify();
+      return { session: sessionCount, round: roundCount };
+    }
+    const counter2 = {
+      get sessionCount() {
+        return sessionCount;
+      },
+      get roundCount() {
+        return roundCount;
+      },
+      get remaining() {
+        return Math.max(0, LIMITS.perSession - sessionCount);
+      },
+      onChange(fn) {
+        listeners.add(fn);
+        fn({ session: sessionCount, round: roundCount });
+        return () => listeners.delete(fn);
+      },
+      /** 开始新一轮找店：重置本轮计数。 */
+      startRound() {
+        roundCount = 0;
+        notify();
+        return counter2;
+      },
+      /**
+       * 取得一次调用的许可。超过会话上限则 reject，不重试。
+       * 并发调用排成一队：间隔和 60 次上限都按实际执行顺序算，不漏计。
+       *
+       * @param {object} [opts]
+       * @param {boolean} [opts.round=true] 是否计入本轮计数。
+       *   false = 用户点击触发的调用（如确认卡详情、逆地理编码）：只吃页面会话的 60 次。
+       *   本轮不再设硬上限。
+       */
+      async acquire(opts2 = {}) {
+        const job = tail.then(() => admit(opts2));
+        tail = job.then(() => {
+        }, () => {
+        });
+        return job;
+      }
+    };
+    return counter2;
+  }
+  function lngLat(v) {
+    if (Array.isArray(v) && v.length >= 2) return { lng: Number(v[0]), lat: Number(v[1]) };
+    if (typeof v === "string") {
+      const p = v.split(",").map((x) => Number(x.trim()));
+      if (p.length >= 2 && p.every((n) => Number.isFinite(n))) return { lng: p[0], lat: p[1] };
+    }
+    if (v && typeof v === "object" && "lng" in v && "lat" in v) return { lng: Number(v.lng), lat: Number(v.lat) };
+    return null;
+  }
+  function toPoint(v) {
+    const p = lngLat(v);
+    return p ? [p.lng, p.lat] : null;
+  }
+  var AMAP_ERRORS = {
+    "10000": "高德密钥无效或已过期。",
+    "10001": "高德密钥无效或已过期。",
+    "10003": "高德调用量已达上限。",
+    "10004": "高德请求过于频繁。",
+    "10005": "高德来源不在 IP 白名单内。",
+    "10007": "高德数字签名未通过验证。",
+    "10020": "高德每秒调用超出上限。",
+    "10021": "高德每秒调用超出上限。"
+  };
+  function amapError(info, fallback) {
+    const code = info && info.code != null ? String(info.code) : "";
+    const msg = AMAP_ERRORS[code] || fallback || "高德请求没有成功，请稍后再试。";
+    const err = new Error(msg);
+    err.code = code || "AMAP_ERROR";
+    return err;
+  }
+  function normalizePoi(p) {
+    if (!p) return null;
+    const location = toPoint(p.location);
+    if (!location) return null;
+    return {
+      id: p.id || "",
+      name: p.name || "",
+      address: p.address || "",
+      city: p.cityname || p.city || p.adname || "",
+      location,
+      type: p.type || ""
+    };
+  }
+  function stepAction(step) {
+    const raw = String(step && (step.action || step.instruction) || "");
+    if (/左转|向左/.test(raw)) return "左转";
+    if (/右转|向右/.test(raw)) return "右转";
+    if (/直行|向前/.test(raw)) return "直行";
+    return raw;
+  }
+  function parsePolyline(polyline) {
+    if (typeof polyline !== "string" || !polyline.trim()) return [];
+    const out = [];
+    for (const piece of polyline.trim().split(";")) {
+      if (!piece.trim()) continue;
+      const parts = piece.trim().split(",");
+      for (let i = 0; i + 1 < parts.length; i += 2) {
+        const lng = Number(parts[i]), lat = Number(parts[i + 1]);
+        if (Number.isFinite(lng) && Number.isFinite(lat)) out.push([lng, lat]);
+      }
+    }
+    return out;
+  }
+  function stepPath(step) {
+    if (!step) return [];
+    if (typeof step.polyline === "string") return parsePolyline(step.polyline);
+    if (Array.isArray(step.path)) return step.path.map(toPoint).filter(Boolean);
+    return [];
+  }
+  function normalizeWalk(route) {
+    if (!route) return null;
+    const steps = (route.steps || []).map((s) => ({
+      action: stepAction(s),
+      distance: Number(s.distance) || 0,
+      path: stepPath(s)
+    }));
+    return {
+      distance: Number(route.distance) || 0,
+      duration: Number(route.time || route.duration) || 0,
+      steps
+    };
+  }
+  function normalizeDetail(p) {
+    if (!p) return null;
+    const biz = p.business || {};
+    const photos = p.photos || [];
+    const first = photos[0] || null;
+    const r0 = p.rating != null && p.rating !== "" ? p.rating : biz.rating;
+    const rating = r0 != null && r0 !== "" ? Number(r0) : null;
+    const openTime = p.opentime2 || p.open_time || biz.opentime_today || biz.opentime_week || "";
+    const photo = (first && (first.url || first.imgurl || "") || "").replace(/^http:\/\//, "https://");
+    return {
+      id: p.id || "",
+      name: p.name || "",
+      address: p.address || "",
+      tel: p.tel || "",
+      rating: Number.isFinite(rating) ? rating : null,
+      openTime: String(openTime || ""),
+      photo: String(photo || ""),
+      location: toPoint(p.location) || null,
+      type: p.type || ""
+    };
+  }
+  function createAmapAdapter({ AMap, counter: counter2, map: map2 = null }) {
+    if (!AMap) throw new Error("高德 JS API 未就绪");
+    const memo = /* @__PURE__ */ new Map();
+    function once(name, args, run) {
+      const k = name + JSON.stringify(args);
+      if (!memo.has(k)) memo.set(k, run().catch((e) => {
+        memo.delete(k);
+        throw e;
+      }));
+      return memo.get(k);
+    }
+    function findPlace(name, city) {
+      return once("p", [name, city], () => findPlaceRaw(name, city));
+    }
+    async function findPlaceRaw(name, city) {
+      await counter2.acquire();
+      return new Promise((resolve, reject) => {
+        const ps = new AMap.PlaceSearch({ city: city || "", citylimit: !!city, pageSize: 20 });
+        ps.search(name, (status, result) => {
+          if (status !== "complete") {
+            if (status === "no_data") return resolve([]);
+            return reject(amapError(result && result.info, "地点检索没有成功。"));
+          }
+          const pois = result && (result.poiList && result.poiList.pois || result.pois) || [];
+          resolve(pois.map(normalizePoi).filter(Boolean));
+        });
+      });
+    }
+    function searchNearby(keyword, center, radius) {
+      return once("n", [keyword, toPoint(center), radius], () => searchNearbyRaw(keyword, center, radius));
+    }
+    async function searchNearbyRaw(keyword, center, radius) {
+      await counter2.acquire();
+      const c = toPoint(center);
+      if (!c) throw new Error("周边检索缺少中心点坐标。");
+      return new Promise((resolve, reject) => {
+        const ps = new AMap.PlaceSearch({ pageSize: 25, extensions: "all" });
+        ps.searchNearBy(keyword, new AMap.LngLat(c[0], c[1]), radius, (status, result) => {
+          if (status !== "complete") {
+            if (status === "no_data") return resolve([]);
+            return reject(amapError(result && result.info, "周边检索没有成功。"));
+          }
+          const pois = result && (result.poiList && result.poiList.pois || result.pois) || [];
+          resolve(pois.map(normalizePoi).filter(Boolean));
+        });
+      });
+    }
+    function walk(from, to) {
+      return once("w", [toPoint(from), toPoint(to)], () => walkRaw(from, to));
+    }
+    async function walkRaw(from, to) {
+      await counter2.acquire();
+      const a = toPoint(from), b = toPoint(to);
+      if (!a || !b) throw new Error("步行路线缺少起点或终点坐标。");
+      return new Promise((resolve, reject) => {
+        const w = new AMap.Walking({ city: "全国", pageSize: 10 });
+        w.search(new AMap.LngLat(a[0], a[1]), new AMap.LngLat(b[0], b[1]), (status, result) => {
+          if (status !== "complete") {
+            if (status === "no_data") return resolve(null);
+            return reject(amapError(result && result.info, "步行路线没有成功。"));
+          }
+          const route = result && result.routes && result.routes[0];
+          resolve(normalizeWalk(route));
+        });
+      });
+    }
+    function poiDetail(id) {
+      return once("d", [String(id || "")], () => poiDetailRaw(id));
+    }
+    async function poiDetailRaw(id) {
+      if (!id) throw new Error("POI 详情缺少 id。");
+      await counter2.acquire({ round: false });
+      return new Promise((resolve, reject) => {
+        const ps = new AMap.PlaceSearch({ pageSize: 1, extensions: "all" });
+        ps.getDetails(String(id), (status, result) => {
+          if (status !== "complete") {
+            if (status === "no_data") return resolve(null);
+            return reject(amapError(result && result.info, "POI 详情没有查到。"));
+          }
+          const pois = result && (result.poiList && result.poiList.pois || result.pois) || [];
+          resolve(normalizeDetail(pois[0]));
+        });
+      });
+    }
+    function whereIs(point) {
+      return once("g", [toPoint(point)], () => whereIsRaw(point));
+    }
+    async function whereIsRaw(point) {
+      const p = toPoint(point);
+      if (!p) throw new Error("逆地理编码缺少坐标。");
+      await counter2.acquire({ round: false });
+      return new Promise((resolve, reject) => {
+        const g = new AMap.Geocoder({ city: "全国" });
+        g.getAddress(new AMap.LngLat(p[0], p[1]), (status, result) => {
+          if (status !== "complete") {
+            if (status === "no_data") return resolve(null);
+            return reject(amapError(result && result.info, "逆地理编码没有成功。"));
+          }
+          const regeocode = result && result.regeocode;
+          const address = regeocode && (regeocode.formattedAddress || regeocode.address);
+          resolve({ address: address || "", location: p });
+        });
+      });
+    }
+    const overlays = [];
+    function add(overlay) {
+      if (!overlay) return null;
+      overlays.push(overlay);
+      if (map2 && map2.add) map2.add(overlay);
+      return overlay;
+    }
+    function clear() {
+      if (map2 && map2.remove && overlays.length) map2.remove(overlays);
+      overlays.length = 0;
+    }
+    const drawing = {
+      clear,
+      /** 扇形：以 origin 为心、dir 方位、halfAngle 半角、radius 半径。 */
+      sector(origin, dir, halfAngle, radius, style = {}) {
+        const o = toPoint(origin);
+        if (!o) return null;
+        const poly = new AMap.Polygon({
+          path: [o, ...arcPoints(o, dir, halfAngle, radius)],
+          strokeColor: style.strokeColor || "#7ec8ff",
+          strokeWeight: style.strokeWeight || 2,
+          strokeOpacity: style.strokeOpacity ?? 0.8,
+          fillColor: style.fillColor || "#7ec8ff",
+          fillOpacity: style.fillOpacity ?? 0.12,
+          zIndex: style.zIndex ?? 20
+        });
+        return add(poly);
+      },
+      /** 环带：外弧 + 内弧。 */
+      band(origin, dir, halfAngle, inner, outer, style = {}) {
+        const o = toPoint(origin);
+        if (!o) return null;
+        const outerPts = arcPoints(o, dir, halfAngle, outer);
+        const innerPts = arcPoints(o, dir, halfAngle, Math.max(inner, 1)).reverse();
+        const poly = new AMap.Polygon({
+          path: [outerPts, innerPts],
+          strokeColor: style.strokeColor || "#7ec8ff",
+          strokeWeight: style.strokeWeight || 2,
+          strokeOpacity: style.strokeOpacity ?? 0.85,
+          fillColor: style.fillColor || "#7ec8ff",
+          fillOpacity: style.fillOpacity ?? 0.16,
+          zIndex: style.zIndex ?? 20
+        });
+        return add(poly);
+      },
+      /** 圆：普通圆形区域。 */
+      circle(center, radius, style = {}) {
+        const c = toPoint(center);
+        if (!c) return null;
+        const poly = new AMap.Circle({
+          center: new AMap.LngLat(c[0], c[1]),
+          radius,
+          strokeColor: style.strokeColor || "#3b6fd8",
+          strokeWeight: style.strokeWeight || 2,
+          strokeOpacity: style.strokeOpacity ?? 0.8,
+          fillColor: style.fillColor || "#3b6fd8",
+          fillOpacity: style.fillOpacity ?? 0.1,
+          zIndex: style.zIndex ?? 20
+        });
+        return add(poly);
+      },
+      /** 折线：巷段 / 步行路线。 */
+      polyline(path, style = {}) {
+        const pts = (path || []).map(toPoint).filter(Boolean);
+        if (!pts.length) return null;
+        const poly = new AMap.Polyline({
+          path: pts.map((p) => new AMap.LngLat(p[0], p[1])),
+          strokeColor: style.strokeColor || "#ffb703",
+          strokeWeight: style.strokeWeight ?? 5,
+          strokeOpacity: style.strokeOpacity ?? 0.9,
+          strokeStyle: style.strokeStyle || "solid",
+          strokeDasharray: style.strokeDasharray || null,
+          lineJoin: "round",
+          lineCap: "round",
+          zIndex: style.zIndex ?? 30
+        });
+        return add(poly);
+      },
+      /** 标记：POI / 起点。 */
+      marker(point, style = {}) {
+        const p = toPoint(point);
+        if (!p) return null;
+        const mk = new AMap.Marker({
+          position: new AMap.LngLat(p[0], p[1]),
+          title: style.title || "",
+          content: style.content || '<div class="amap-pin"></div>',
+          offset: new AMap.Pixel(-10, -10),
+          zIndex: style.zIndex ?? 40
+        });
+        return add(mk);
+      }
+    };
+    return {
+      findPlace,
+      searchNearby,
+      walk,
+      poiDetail,
+      whereIs,
+      drawing,
+      beginRound() {
+        return counter2.startRound();
+      }
+    };
+  }
+
+  // amap-fake.js
+  function toPoint2(v) {
+    if (Array.isArray(v) && v.length >= 2 && v.every((n) => Number.isFinite(Number(n)))) {
+      return [Number(v[0]), Number(v[1])];
+    }
+    return null;
+  }
+  function placeHit(entry, name, city) {
+    const q = String(name || "").trim();
+    const c = String(city || "").trim();
+    if (!q) return false;
+    if (c && entry.city && !(String(entry.city).includes(c) || c.includes(String(entry.city)))) return false;
+    return (entry.keywords || []).some((k) => k && (k === q || q.includes(k)));
+  }
+  function createFakeAdapter({ fixtures, counter: counter2 }) {
+    if (!fixtures) throw new Error("回放缺少 fixtures");
+    if (!counter2) throw new Error("回放缺少调用计数器");
+    const drawn = [];
+    async function findPlace(name, city) {
+      await counter2.acquire();
+      const hits = [];
+      for (const entry of fixtures.placeSearch || []) {
+        if (!placeHit(entry, name, city)) continue;
+        for (const p of entry.pois || []) {
+          const n = normalizePoi(p);
+          if (n) hits.push(n);
+        }
+      }
+      return hits;
+    }
+    async function searchNearby(keyword, center, radius) {
+      await counter2.acquire();
+      const c = toPoint2(center);
+      if (!c) throw new Error("周边检索缺少中心点坐标。");
+      const out = [];
+      const limit = Number(radius) + 2;
+      for (const group of fixtures.nearby || []) {
+        if (group.keyword !== keyword) continue;
+        for (const p of group.pois || []) {
+          const n = normalizePoi(p);
+          if (!n) continue;
+          if (distance(c, n.location) <= limit) out.push(n);
+        }
+      }
+      return out;
+    }
+    async function walk(from, to) {
+      await counter2.acquire();
+      const a = toPoint2(from), b = toPoint2(to);
+      if (!a || !b) throw new Error("步行路线缺少起点或终点坐标。");
+      let best = null, bestD = 80;
+      for (const item of fixtures.walking || []) {
+        const fa = toPoint2(item.from), fb = toPoint2(item.to);
+        if (!fa || !fb) continue;
+        const d = distance(fa, a) + distance(fb, b);
+        if (d < bestD) {
+          best = item;
+          bestD = d;
+        }
+      }
+      if (!best || !best.routes || !best.routes[0]) return null;
+      return normalizeWalk(best.routes[0]);
+    }
+    async function poiDetail(id) {
+      await counter2.acquire({ round: false });
+      const key = String(id || "");
+      const hits = (fixtures.poiDetails || []).filter((d) => d.id === key);
+      if (!hits.length) return null;
+      return normalizeDetail(hits[0]);
+    }
+    async function whereIs(point) {
+      await counter2.acquire({ round: false });
+      const c = toPoint2(point);
+      if (!c) throw new Error("逆地理编码缺少坐标。");
+      let best = null, bestD = 120;
+      for (const item of fixtures.geocode || []) {
+        const p = toPoint2(item.at);
+        if (!p) continue;
+        const d = distance(p, c);
+        if (d < bestD) {
+          best = item;
+          bestD = d;
+        }
+      }
+      if (!best) return null;
+      return { address: best.address || "", location: c };
+    }
+    const drawing = {
+      ops: drawn,
+      clear() {
+        drawn.length = 0;
+      },
+      sector(origin, dir, halfAngle, radius, style) {
+        const op = { type: "sector", origin, dir, halfAngle, radius, style: style || null };
+        drawn.push(op);
+        return op;
+      },
+      band(origin, dir, halfAngle, inner, outer, style) {
+        const op = { type: "band", origin, dir, halfAngle, inner, outer, style: style || null };
+        drawn.push(op);
+        return op;
+      },
+      circle(center, radius, style) {
+        const op = { type: "circle", center, radius, style: style || null };
+        drawn.push(op);
+        return op;
+      },
+      polyline(path, style) {
+        const op = { type: "polyline", path, style: style || null };
+        drawn.push(op);
+        return op;
+      },
+      marker(point, style) {
+        const op = { type: "marker", point, style: style || null };
+        drawn.push(op);
+        return op;
+      }
+    };
+    return {
+      findPlace,
+      searchNearby,
+      walk,
+      poiDetail,
+      whereIs,
+      drawing,
+      beginRound() {
+        return counter2.startRound();
+      }
+    };
+  }
+
+  // engine.js
+  var CN_DIGIT = { 零: 0, "〇": 0, 一: 1, 幺: 1, 二: 2, 两: 2, 俩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  var CN_UNIT = { 十: 10, 百: 100, 千: 1e3 };
+  function cnToNumber(s) {
+    if (!s) return null;
+    s = String(s).trim();
+    if (/^[0-9]+(\.[0-9]+)?$/.test(s)) return parseFloat(s);
+    if (s === "半") return 0.5;
+    if (/^[零〇一幺二两俩三四五六七八九十百千半]+$/.test(s) === false) return null;
+    let total = 0, cur = 0, lastUnit = 0, hasHalf = false, seen = false;
+    for (const c of s) {
+      if (c === "半") {
+        hasHalf = true;
+        seen = true;
+        continue;
+      }
+      if (c in CN_DIGIT) {
+        cur = CN_DIGIT[c];
+        seen = true;
+        continue;
+      }
+      if (c in CN_UNIT) {
+        const u = CN_UNIT[c];
+        total += (cur || (u === 10 ? 1 : 0)) * u;
+        cur = 0;
+        lastUnit = u;
+        seen = true;
+      }
+    }
+    if (cur && lastUnit >= 100 && !/[零〇]/.test(s.slice(-2, -1))) cur *= lastUnit / 10;
+    total += cur;
+    if (hasHalf) total += lastUnit ? lastUnit / 2 : 0.5;
+    return seen ? total : null;
+  }
+  function spanMidpoint(token2) {
+    const m = /^([一二三四五六七八九两])([一二三四五六七八九两])(百|十)$/.exec(token2 || "");
+    if (!m) return null;
+    const a = CN_DIGIT[m[1]];
+    const b = CN_DIGIT[m[2]];
+    if (!(a > 0 && b > a)) return null;
+    return (a + b) / 2 * (m[3] === "百" ? 100 : 10);
+  }
+  var DIRECTIONS = {
+    东: [90, 0],
+    // 方位角（度，正北为 0，顺时针）；[dx, dy] 东向单位向量
+    南: [180, 0],
+    西: [270, 0],
+    北: [0, 0],
+    东南: [135, 0],
+    东北: [45, 0],
+    西南: [225, 0],
+    西北: [315, 0]
+  };
+  var LANDMARK_WORDS = [
+    ["药店", /药店|药房|药铺|大药房/],
+    ["花店", /花店|鲜花|卖花|花铺/],
+    ["书店", /书店|书屋|书局|卖书/],
+    ["文具店", /文具/],
+    ["超市", /超市/],
+    ["便利店", /便利店|小超市/],
+    ["公交站", /公交站|公交车站|车站|站台|站牌|公交/],
+    ["银行", /银行|信用社|ATM/],
+    ["榕树", /榕树|大树|槐树|银杏/],
+    ["面馆", /面馆|面店|拉面馆/]
+  ];
+  var FOOD_WORDS = [
+    ["馄饨", /云吞面|馄饨|云吞|抄手|扁食/],
+    ["米粉", /螺蛳粉|米粉|米线|粉店|炒粉|汤粉|卖粉/],
+    ["面馆", /炸酱面|牛肉面|拉面馆|面馆|面店|拉面|面条|吃面|卖面|小面/],
+    ["包子", /小笼包|包子|馒头|小笼|生煎|早点/],
+    ["小卖部", /小卖部|杂货|零食|小卖铺/],
+    ["奶茶", /奶茶|茶饮|果茶/],
+    ["咖啡", /咖啡馆|咖啡|coffee/],
+    ["面馆", /拉面馆|面馆|面店/]
+  ];
+  var FOOD_GENERIC = /* @__PURE__ */ new Set([
+    "馄饨",
+    "米粉",
+    "米线",
+    "粉店",
+    "炒粉",
+    "汤粉",
+    "卖粉",
+    "面馆",
+    "面店",
+    "拉面馆",
+    "吃面",
+    "卖面",
+    "包子",
+    "馒头",
+    "早点",
+    "小卖部",
+    "杂货",
+    "零食",
+    "小卖铺",
+    "奶茶",
+    "茶饮",
+    "果茶",
+    "咖啡",
+    "咖啡馆",
+    "coffee"
+  ]);
+  var REL_LANDMARK_BEFORE = /(?:药店|药房|药铺|大药房|花店|鲜花|花铺|书店|书屋|书局|文具店|超市|便利店|小超市|公交站|公交车站|银行|信用社|榕树|大树|槐树|银杏|面馆|面店|拉面馆)(?:的|那家|这家)?$/;
+  var CTX_FOOD = /卖|吃|买|店里|要找|找的|想找|那家|好吃|味道|招牌|做的|开着的|排着队/;
+  var CTX_LANDMARK = /巷口|路口|拐角|转角|口上|口子|旁边|边上|对面|隔壁|标志|门口|挨着|有棵|一棵|拐进|转进/;
+  function isNegated(text, start, end, clauseStart) {
+    const pre = text.slice(Math.max(clauseStart, start - 5), start).replace(/不对|不过|记不清|不记得|不太|不远|差不多|不知道|搞错|说错/g, "");
+    if (/(不是|并非|并不|没有|没往|不往|不在|不朝|不向|别|不)$/.test(pre)) return true;
+    if (/不是.{0,2}$/.test(pre)) return true;
+    const post = text.slice(end, end + 6).split(/[。！？!?\n]/)[0];
+    return /^.{0,2}(不对|错了|说错|是错|搞错)/.test(post);
+  }
+  function splitClauses(text) {
+    const out = [];
+    const re = /(?:[^，。,.!！?？；;、\n]|(?<=[0-9])\.(?=[0-9]))+/g;
+    let m;
+    while (m = re.exec(text)) out.push({ s: m[0], start: m.index });
+    return out;
+  }
+  var PLACE_SUFFIX = /(馆|院|楼|堂|阁|寺|庙|塔|桥|站|港|机场|车站|广场|公园|中心|门|门楼|商场|市场|酒店|宾馆|大学|学院|中学|小学|幼儿园|医院|书店|图书馆|体育馆|剧院|影城|小区|村|镇|街|路|巷|弄|里|城|区|大厦|中心|俱乐部|会所|展馆|博物馆|客运|地铁站)/;
+  var STOPWORDS = /* @__PURE__ */ new Set(["我", "你", "他", "她", "们", "从", "出发", "出来", "门口", "旁边", "边上", "这", "那", "有", "是", "在", "往", "向", "朝", "走", "去", "到", "了", "的", "和", "跟", "与", "就", "还", "再", "然后", "所以", "应该", "大概", "好像", "记得", "记得是", "好像有", "是不是", "就是", "一个", "什么"]);
+  function extractPlaceName(clause) {
+    const s = String(clause || "").trim();
+    if (!s) return null;
+    if (!/(从|在|由|离开|出了|旁边|边上)/.test(s)) return null;
+    const patterns = [
+      /(?:从|在|由|离开|出了)\s*([^，,。；;！!？?\s]{1,14}?)\s*(?:出来|出发|门口|旁边|边上|这儿|这里|那儿|那里|楼下|楼下出来|走出|走出后)/,
+      /(?:从|在|由)\s*([^，,。；;！!？?\s]{1,12}?)\s*(?:出来|出发)/,
+      /(?:从|在|由)\s*([^，,。；;！!？?\s]{1,12})\s*(?:往|向|朝)/
+    ];
+    for (const re of patterns) {
+      const m = re.exec(s);
+      if (m) {
+        const cand = cleanPlace(m[1]);
+        if (cand) return cand;
+      }
+    }
+    if (!/(拐|小巷|记不清|不记得)/.test(s)) {
+      const suffixed = /([\u4e00-\u9fa5A-Za-z0-9·]{2,12}?(?:馆|院|楼|堂|阁|寺|庙|塔|桥|站|广场|公园|中心|商场|市场|酒店|宾馆|大学|学院|中学|小学|幼儿园|医院|图书馆|体育馆|剧院|小区|村|镇|街|路|巷|弄|里))/g;
+      let best = null, sm;
+      while (sm = suffixed.exec(s)) {
+        const cand = cleanPlace(sm[1]);
+        if (cand && (!best || cand.length > best.length)) best = cand;
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  function cleanPlace(raw) {
+    if (!raw) return null;
+    let s = String(raw).trim();
+    s = s.replace(/^[的与和跟从在到往向朝]+/, "").replace(/[的了呀啊呢吗吧着过]+$/, "");
+    s = s.replace(/(出来|出发|门口|旁边|边上|那边|这边|这儿|这里|那儿|那里|楼下|走出|走出后|走的|附近)/g, "");
+    s = s.replace(/(东南|东北|西南|西北|东|南|西|北)门$/, "");
+    s = s.trim();
+    if (!s || s.length < 2 || s.length > 14) return null;
+    if (STOPWORDS.has(s)) return null;
+    if (/^[0-9.元块毛斤]+$/.test(s)) return null;
+    if (/^(东西南北东南西北上下左右前后里外)+$/.test(s)) return null;
+    if (/[0-9]/.test(s) && /[米公里千米]/.test(s)) return null;
+    if (/^(不对|不是|方向|距离|多少米|多远|左右|巷口|路口|那家|这家)/.test(s)) return null;
+    if (/^(东|南|西|北|东南|东北|西南|西北|东门|南门|西门|北门)$/.test(s)) return null;
+    if (/^(半|[0-9.]+|[零〇一幺二两俩三四五六七八九十百千半]+)\s*(公里|千米|米|km|里地)$/i.test(s)) return null;
+    if (/(记不清|不记得|想不起|不确定|说不准|对了|改口|重来)/.test(s)) return null;
+    if (/(拐|前面|后面|里面|外面|走边|右边|左边|小巷)/.test(s)) return null;
+    if (/(走|转|吃|喝|买|卖)/.test(s) && (!PLACE_SUFFIX.test(s.slice(-2)) || /(走|转)(进|到|出|过|去|了)|[吃喝买卖](饭|酒|东西|的)/.test(s))) return null;
+    if (/^(这|那|一|某|哪|有|小|老|窄|条|个|里)*胡同/.test(s)) return null;
+    if (/(药店|药房|馄饨|便利店|超市|银行|书店|咖啡|面馆|公交)/.test(s)) return null;
+    return s;
+  }
+  function readClues(text) {
+    const res = {
+      origin: null,
+      originKnown: false,
+      direction: null,
+      directionKnown: false,
+      meters: null,
+      metersKnown: false,
+      turn: null,
+      turnKnown: false,
+      landmark: null,
+      landmarkKnown: false,
+      food: null,
+      foodKnown: false,
+      foodTerm: null,
+      relation: null,
+      unlisted: false,
+      city: null,
+      lane: false,
+      events: []
+    };
+    if (!text) return res;
+    text = String(text).replace(/\s+/g, " ");
+    const events = [];
+    const clauses = splitClauses(text);
+    clauses.forEach((cl) => {
+      const s = cl.s, base = cl.start;
+      let m, re;
+      const push = (field, value, idx, len, noNeg) => {
+        const abs = base + idx;
+        if (!noNeg && isNegated(text, abs, abs + len, base)) return;
+        events.push({ pos: abs, field, value, len: len || 0 });
+      };
+      re = /巷|胡同|弄堂|小路|小道|岔路|路口|街口|拐进|转进/g;
+      while (m = re.exec(s)) push("lane", true, m.index, m[0].length, true);
+      const beforeOrigin = events.filter((e) => e.field === "origin").length;
+      re = /(?:从|在|由|离开|出了)\s*([^，,。；;！!？?\s]{1,14}?)\s*(?:出来|出发|门口|旁边|边上|这儿|这里|那儿|那里|楼下|走出)/g;
+      while (m = re.exec(s)) {
+        const name = cleanPlace(m[1]);
+        if (!name) continue;
+        const nameOffset = m[0].indexOf(m[1]);
+        push("origin", name, m.index + nameOffset, name.length);
+      }
+      if (events.filter((e) => e.field === "origin").length === beforeOrigin) {
+        const name = extractPlaceName(s);
+        if (name) {
+          const idx = s.indexOf(name);
+          push("origin", name, Math.max(0, idx), name.length);
+        }
+      }
+      re = /(?:从哪|哪儿|哪里|什么地方|起点|出发点).{0,4}(忘|不记得|记不清|想不起|不确定)|(?:忘|不记得|记不清|想不起|不确定).{0,4}(?:从哪|哪儿|哪里|起点|出发点)/g;
+      while (m = re.exec(s)) push("origin", null, m.index + m[0].length, 0, true);
+      re = /(东南|东北|西南|西北|东|南|西|北)/g;
+      while (m = re.exec(s)) {
+        const dir = m[1];
+        const after = s.slice(m.index + m[1].length, m.index + m[1].length + 3);
+        const before = s.slice(Math.max(0, m.index - 3), m.index);
+        if (/^方[向向]/.test(after)) continue;
+        if (/^门/.test(after) && !/[往向朝]$/.test(before)) continue;
+        if (/^(东西南北)(东西南北)/.test(s.slice(m.index))) continue;
+        if (/^面|^侧/.test(after) && !/走|拐|方向/.test(s.slice(m.index + m[1].length))) {
+        }
+        if (/^东西南北向$/.test(s.slice(m.index - 1, m.index + 4))) continue;
+        push("direction", dir, m.index, m[1].length);
+      }
+      re = /(?:方向|往哪|哪边|朝哪|左还是右|左转右转|左右).{0,4}(忘|不记得|记不清|想不起|不确定|说不准)|(?:忘|不记得|记不清|想不起).{0,4}(?:方向|往哪|哪边|朝哪|左还是右|左转还是右转|左右)/g;
+      while (m = re.exec(s)) push(/拐|转|左|右/.test(s) ? "turn" : "direction", null, m.index + m[0].length, 0, true);
+      re = /([0-9.]+|[零〇一幺二两俩三四五六七八九十百千半]+)\s*(多|来|左右|上下|几)?\s*(公里|千米|km|米|m|里地)(半)?/gi;
+      while (m = re.exec(s)) {
+        const n = spanMidpoint(m[1]) ?? cnToNumber(m[1]);
+        if (n == null || isNaN(n)) continue;
+        const unit = String(m[3]).toLowerCase();
+        let meters;
+        if (unit === "公里" || unit === "千米" || unit === "km") meters = n * 1e3;
+        else if (unit === "里地") meters = n * 500;
+        else meters = n;
+        if (m[4]) meters += unit === "米" || unit === "m" ? 0 : 500;
+        if (meters > 0 && meters < 5e3) push("meters", Math.round(meters), m.index, m[0].length);
+      }
+      re = /(多远|多少米|距离|走了多久|走了多远).{0,4}(忘|不记得|记不清|想不起)|(?:忘|不记得|记不清|想不起).{0,4}(多远|多少米|距离)/g;
+      while (m = re.exec(s)) push("meters", null, m.index + m[0].length, 0, true);
+      re = /(往|向|朝)?(左|右)(转|拐|手|边|侧|弯|面)?/g;
+      while (m = re.exec(s)) {
+        const i = m.index + (m[1] ? m[1].length : 0);
+        const prev = s[i - 1] || "";
+        const next = s[i + 1] || "";
+        if (m[2] === "左" && next === "右" || m[2] === "右" && prev === "左") continue;
+        if (!m[1] && !m[3] && !/^\s*(左|右)\s*[啊吧呀的吗嘛]?\s*$/.test(s)) continue;
+        push("turn", m[2], m.index, m[0].length);
+      }
+      const foodCtx = CTX_FOOD.test(s);
+      const landCtx = CTX_LANDMARK.test(s);
+      for (const [name, rx] of LANDMARK_WORDS) {
+        const g = new RegExp(rx.source, "g");
+        while (m = g.exec(s)) {
+          if (name === "面馆" && !(landCtx && !foodCtx)) continue;
+          if (m[0].startsWith("面") && s[m.index - 1] === "对") continue;
+          push("landmark", name, m.index, m[0].length);
+        }
+      }
+      for (const [name, rx] of FOOD_WORDS) {
+        const g = new RegExp(rx.source, "g");
+        while (m = g.exec(s)) {
+          if (name === "面馆" && landCtx && !foodCtx) continue;
+          if (m[0].startsWith("面") && s[m.index - 1] === "对") continue;
+          const abs = base + m.index;
+          if (isNegated(text, abs, abs + m[0].length, base)) continue;
+          const term = FOOD_GENERIC.has(m[0]) ? null : m[0];
+          events.push({ pos: abs, field: "food", value: name, len: m[0].length, term });
+        }
+      }
+      re = /对面|旁边|边上|隔壁/g;
+      while (m = re.exec(s)) {
+        const before = s.slice(Math.max(0, m.index - 12), m.index);
+        const landmarkBefore = REL_LANDMARK_BEFORE.test(before);
+        const correction = /(?:不是|并非|改成|改为|应该是|就是)$/.test(before) || /^(?:是|就是|应该是)$/.test(before);
+        if (!landmarkBefore && !correction) continue;
+        const mapped = m[0] === "对面" ? "对面" : "旁边";
+        const abs = base + m.index;
+        if (isNegated(text, abs, abs + m[0].length, base)) {
+          events.push({ pos: abs, field: "relation", value: null, len: 0 });
+        } else {
+          events.push({ pos: abs, field: "relation", value: mapped, len: m[0].length });
+        }
+      }
+      re = /没招牌|没有招牌|无招牌|没挂招牌|(?:没(?:有)?|未)(?:被)?(?:高德(?:地图)?|地图)(?:收录|登记|标注)|(?:不|没)在(?:高德)?地图上|(?:地图|高德)(?:里|上)?查不到|地图上搜不到|地图上找不到|地图上没有|搜不到|没搜到|搜不着|未收录|没收录|没被收录|没有收录/g;
+      while (m = re.exec(s)) {
+        const abs = base + m.index;
+        const listed = isNegated(text, abs, abs + m[0].length, base);
+        events.push({ pos: abs, field: "unlisted", value: !listed, len: m[0].length });
+      }
+      re = /(卖什么|卖啥|什么店).{0,4}(忘|不记得|记不清|想不起)|(?:忘|不记得|记不清|想不起).{0,4}(卖什么|卖啥|什么店)/g;
+      while (m = re.exec(s)) push("food", null, m.index + m[0].length, 0, true);
+      re = /(巷口|路口|标志|旁边|地标).{0,6}(忘|不记得|记不清|想不起)|(?:忘|不记得|记不清|想不起).{0,4}(巷口|路口|标志|旁边|地标)/g;
+      while (m = re.exec(s)) push("landmark", null, m.index + m[0].length, 0, true);
+      const cityRx = /(上海|北京|广州|深圳|杭州|南京|苏州|成都|重庆|武汉|西安|天津|青岛|长沙|郑州|合肥|福州|厦门|济南|宁波|无锡|大连|沈阳|昆明|贵阳|南宁|海口|兰州|银川|西宁|乌鲁木齐|呼和浩特|哈尔滨|长春|石家庄|太原|拉萨|南昌|珠海|佛山|东莞|中山|惠州|汕头|常州|徐州|南通|扬州|绍兴|温州|台州|泉州|汕头|珠海|洛阳|襄阳|桂林|遵义|绵阳|宜宾|芜湖|蚌埠|保定|廊坊|烟台|潍坊|淄博|临沂|济宁|扬州|扬州)/g;
+      while (m = cityRx.exec(s)) push("city", m[1], m.index, m[1].length);
+      re = /(?:[在从去到]|^)([\u4e00-\u9fa5]{2,4}?)市(?![场中区民政面内里口级集])/g;
+      while (m = re.exec(s)) {
+        if (!/^(上海|北京|广州|深圳|杭州|南京|苏州|成都|重庆|武汉|西安|天津)$/.test(m[1]) && !/[超菜夜集城站边是的去到在从门路场]/.test(m[1])) push("city", m[1], m.index + m[0].indexOf(m[1]), m[1].length);
+      }
+    });
+    const covers = events.filter((e) => (e.field === "origin" || e.field === "city") && e.value && e.len);
+    const visible = events.filter((e) => {
+      if (e.field !== "direction" || e.value == null) return true;
+      const a = e.pos, b = e.pos + (e.len || 1);
+      return !covers.some((c) => a < c.pos + c.len && b > c.pos);
+    });
+    visible.sort((a, b) => a.pos - b.pos);
+    let lastFoodEnd = 0;
+    for (const e of visible) {
+      if (e.field === "lane") {
+        res.lane = res.lane || e.value;
+        continue;
+      }
+      if (e.field === "city") {
+        res.city = e.value;
+        continue;
+      }
+      if (e.field === "relation") {
+        res.relation = e.value;
+        continue;
+      }
+      if (e.field === "unlisted") {
+        res.unlisted = e.value === true;
+        continue;
+      }
+      if (e.field === "food") {
+        const keepSpecific = res.food === e.value && !e.term && res.foodTerm && !/(?:不对|改成|记错|其实|不是)/.test(text.slice(lastFoodEnd, e.pos)) ? res.foodTerm : null;
+        lastFoodEnd = e.pos + e.len;
+        res.food = e.value;
+        res.foodKnown = true;
+        res.foodTerm = e.value == null ? null : e.term || keepSpecific || null;
+        continue;
+      }
+      if (e.field === "meters") res.moreMeters = e.value != null && /多/.test(text.slice(e.pos, e.pos + e.len + 1));
+      res[e.field] = e.value;
+      res[e.field + "Known"] = true;
+    }
+    res.events = visible;
+    return res;
+  }
+  function meterTolerance(m) {
+    if (m == null || isNaN(m)) return 0;
+    return Math.max(60, m * 0.15);
+  }
+  function directionBearing(name) {
+    const v = DIRECTIONS[name];
+    return v ? v[0] : null;
+  }
+
+  // narrow.js
+  var EMPTY_MESSAGE = "这几条线索没对上，试试撤回一句";
+  var LANE_TEXT = "沿这段找，店的位置还没确认";
+  var POI_LABEL = "可能是这家";
+  var WIDE_LABEL = "范围里的同类店，没确认";
+  var WIDE_PROMPT = "范围里有这几家，再想起巷口有什么能收得更准";
+  var APPROX_NOTE = "（近似，未贴路）";
+  var HALF = 45;
+  var LANE_LEN = 150;
+  var FOOD_RADIUS = 120;
+  var FOOD_BUFFER = 40;
+  var FOOD_SOFT = 56;
+  var BEARING_TOL = 60;
+  var PAGE_SIZE = 25;
+  var ANCHOR_CAP = 6;
+  var MAX_WIDE_POIS = 3;
+  var FAR_METERS = 800;
+  var LANE_KEEP_RATIO = 1.3;
+  var LANE_MAX_ROUTE_RATIO = 2.5;
+  var LANE_DIR_TOL = 60;
+  var QUESTIONS = {
+    origin: {
+      field: "origin",
+      text: "从哪里出来的？",
+      chips: [
+        { label: "从人民广场出来", say: "从人民广场出来" },
+        { label: "从火车站出来", say: "从火车站出来" },
+        { label: "起点记不清了", say: "起点记不清了", skip: "origin" }
+      ]
+    },
+    city: {
+      field: "city",
+      text: "这是在哪个城市？",
+      chips: [
+        { label: "上海市", say: "在上海市" },
+        { label: "北京市", say: "在北京市" },
+        { label: "杭州市", say: "在杭州市" }
+      ]
+    },
+    direction: {
+      field: "direction",
+      text: "出来往哪边走？",
+      chips: [
+        { label: "往东走", say: "往东走" },
+        { label: "往西走", say: "往西走" },
+        { label: "方向记不清了", say: "方向记不清了", skip: "direction" }
+      ]
+    },
+    meters: {
+      field: "meters",
+      text: "大概走了多远？",
+      chips: [
+        { label: "一百米左右", say: "一百米左右" },
+        { label: "五百米", say: "五百米" },
+        { label: "距离记不清了", say: "距离记不清了", skip: "meters" }
+      ]
+    },
+    landmark: {
+      field: "landmark",
+      text: "巷口有什么标志？",
+      chips: [
+        { label: "巷口有家药店", say: "巷口有家药店" },
+        { label: "巷口有家便利店", say: "巷口有家便利店" },
+        { label: "巷口记不清了", say: "巷口记不清了", skip: "landmark" }
+      ]
+    },
+    turn: {
+      field: "turn",
+      text: "然后往左还是往右拐？",
+      chips: [
+        { label: "左拐", say: "左拐" },
+        { label: "右拐", say: "右拐" },
+        { label: "左右记不清了", say: "左还是右记不清了", skip: "turn" }
+      ]
+    },
+    food: {
+      field: "food",
+      text: "那家店卖什么？",
+      chips: [
+        { label: "卖馄饨", say: "好像卖馄饨" },
+        { label: "卖面", say: "好像卖面" },
+        { label: "卖什么记不清了", say: "卖什么记不清了", skip: "food" }
+      ]
+    }
+  };
+  function blank() {
+    return {
+      empty: false,
+      message: "",
+      ask: null,
+      origin: null,
+      needChoice: false,
+      choices: [],
+      sector: null,
+      band: null,
+      mouths: [],
+      lanes: [],
+      anchorOptions: [],
+      relation: null,
+      unlisted: false,
+      error: null,
+      stopped: false
+    };
+  }
+  function poiAnchor(poi, arrival) {
+    if (!poi || poi.virtual || poi.id == "virtual-mouth" || !poi.location) return null;
+    const lng = Number(poi.location[0]), lat = Number(poi.location[1]);
+    if (!poi.id || !Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+    return {
+      id: poi.id,
+      name: poi.name || "",
+      address: poi.address || "",
+      location: poi.location,
+      arrival: arrival == null || !Number.isFinite(Number(arrival)) ? null : Number(arrival)
+    };
+  }
+  function hasSameName(options) {
+    const seen = /* @__PURE__ */ new Map();
+    for (const a of options || []) {
+      const k = String(a.name || "").replace(/\s+/g, "");
+      if (!k) continue;
+      if (seen.has(k) && seen.get(k) !== a.id) return true;
+      seen.set(k, a.id);
+    }
+    return false;
+  }
+  function mergePois(a, b) {
+    const map2 = /* @__PURE__ */ new Map();
+    for (const p of [...a || [], ...b || []]) {
+      if (p && p.id && p.location) map2.set(p.id, p);
+    }
+    return [...map2.values()];
+  }
+  function question(field) {
+    return QUESTIONS[field];
+  }
+  async function tryCall(scene2, adapter2, name, ...args) {
+    try {
+      return await adapter2[name](...args);
+    } catch (e) {
+      scene2.stopped = true;
+      scene2.error = e && e.message ? e.message : String(e);
+      scene2.message = scene2.error;
+      return null;
+    }
+  }
+  function stepBearing(step) {
+    const path = step && step.path;
+    if (!path || path.length < 2) return null;
+    return bearing(path[0], path[path.length - 1]);
+  }
+  function firstBearing(walk, from, to) {
+    if (from && to) return bearing(from, to);
+    const steps = walk && walk.steps || [];
+    for (const s of steps) {
+      const b = stepBearing(s);
+      if (b != null) return b;
+    }
+    return null;
+  }
+  function lastBearing(walk, from, to) {
+    const steps = walk && walk.steps || [];
+    for (let i = steps.length - 1; i >= 0; i--) {
+      if ((steps[i].distance || 0) < 100) continue;
+      const b = stepBearing(steps[i]);
+      if (b != null) return b;
+    }
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const b = stepBearing(steps[i]);
+      if (b != null) return b;
+    }
+    if (from && to) return bearing(from, to);
+    return null;
+  }
+  function fail(scene2) {
+    scene2.empty = true;
+    scene2.message = EMPTY_MESSAGE;
+    scene2.mouths = [];
+    scene2.lanes = [];
+    return scene2;
+  }
+  function stickToRoad(walked, built, laneLen) {
+    if (!walked || !walked.steps || !walked.steps.length) return null;
+    const raw = [];
+    for (const step of walked.steps) {
+      for (const p of step.path || []) {
+        if (!p) continue;
+        if (raw.length && raw[raw.length - 1][0] === p[0] && raw[raw.length - 1][1] === p[1]) continue;
+        raw.push(p);
+      }
+    }
+    if (raw.length < 2) return null;
+    const total = walked.distance || polylineLength(raw);
+    if (total > laneLen * LANE_MAX_ROUTE_RATIO) return null;
+    const path = truncatePolyline(raw, laneLen * LANE_KEEP_RATIO);
+    if (path.length < 2) return null;
+    const dir = polylineBearing(path);
+    if (dir == null) return null;
+    if (angleDiff(dir, built.bearing) > LANE_DIR_TOL) return null;
+    return { path, bearing: dir };
+  }
+  var WALK_DETOUR = 1.25;
+  async function narrow(clues, adapter2, opts = {}) {
+    const scene2 = blank();
+    if (adapter2 && typeof adapter2.beginRound === "function") adapter2.beginRound();
+    clues = clues || {};
+    scene2.relation = clues.relation === "对面" || clues.relation === "旁边" ? clues.relation : null;
+    scene2.unlisted = !!clues.unlisted;
+    const shortcut = !!(scene2.relation || scene2.unlisted);
+    const foodTerm = clues.foodTerm ? String(clues.foodTerm).trim() : "";
+    const skips = { ...opts.skips || {} };
+    for (const f of ["origin", "direction", "meters", "landmark", "turn", "food"]) {
+      if (clues[f + "Known"] && clues[f] == null) skips[f] = true;
+    }
+    if (!clues.origin) {
+      if (!skips.origin) scene2.ask = question("origin");
+      else scene2.message = "没有起点，地图还没法缩小。";
+      return scene2;
+    }
+    if (!clues.city && !skips.city) {
+      scene2.ask = question("city");
+      return scene2;
+    }
+    let places = [];
+    const chosen = opts.chosen;
+    if (chosen && chosen.location && chosen.originName === clues.origin) {
+      places = [chosen];
+    } else {
+      places = await tryCall(scene2, adapter2, "findPlace", clues.origin, clues.city || "");
+      if (scene2.stopped) return scene2;
+      places = places || [];
+    }
+    if (!places.length) return fail(scene2);
+    if (places.length > 1) {
+      scene2.needChoice = true;
+      scene2.choices = places;
+      scene2.ask = {
+        field: "place",
+        text: "有几个同名地点，点一个。",
+        chips: places.slice(0, 6).map((p) => ({
+          label: p.name + " · " + (p.address || "地址未标"),
+          choose: p
+        }))
+      };
+      return scene2;
+    }
+    const origin = places[0];
+    scene2.origin = origin;
+    const center = origin.location;
+    const hasDir = !!clues.direction;
+    const dir = hasDir ? directionBearing(clues.direction) : 0;
+    const travel = clues.meters == null ? null : clues.meters + (clues.moreMeters ? Math.min(300, clues.meters * 0.2) : 0);
+    const half = hasDir ? HALF : 180;
+    if (!hasDir && !skips.direction && !shortcut) {
+      scene2.ask = question("direction");
+      return scene2;
+    }
+    if (hasDir) {
+      const preview = clues.meters != null ? travel + meterTolerance(travel) : 700;
+      scene2.sector = { center, dir, half: HALF, radius: preview };
+    }
+    if (clues.meters == null && !skips.meters && !shortcut) {
+      scene2.ask = question("meters");
+      return scene2;
+    }
+    let inner = 0, outer = 700, tol = 0;
+    if (clues.meters != null) {
+      tol = meterTolerance(clues.meters);
+      inner = Math.max(0, Math.min(clues.meters - tol, clues.meters * 0.6));
+      outer = travel + meterTolerance(travel);
+      if (hasDir) scene2.band = { center, dir, half, inner, outer };
+    }
+    if (!clues.landmark && !skips.landmark && !shortcut) {
+      scene2.ask = question("landmark");
+      return scene2;
+    }
+    const guess = hasDir && clues.meters != null ? destination(center, dir, travel / WALK_DETOUR) : null;
+    if (scene2.relation || scene2.unlisted && !(hasDir && clues.meters != null)) {
+      if (clues.landmark) {
+        const listed = await listLandmarks(clues.landmark, center, clues.meters != null ? outer + 300 : 800, guess);
+        if (scene2.stopped) return scene2;
+        scene2.anchorOptions = capAnchors(listed, guess || center);
+      }
+      scene2.ask = null;
+      scene2.mouths = [];
+      scene2.lanes = [];
+      return scene2;
+    }
+    let verified = [];
+    let unmatched = false;
+    const virtual = () => [{
+      poi: { id: "virtual-mouth", name: "估计的巷口", address: "", location: guess },
+      walk: null,
+      arrival: dir,
+      virtual: true
+    }];
+    const anchors = [];
+    const anchorIds = /* @__PURE__ */ new Set();
+    function pushAnchor(poi, arrival) {
+      const row = poiAnchor(poi, arrival);
+      if (!row || anchorIds.has(row.id)) return;
+      anchorIds.add(row.id);
+      anchors.push(row);
+    }
+    if (clues.landmark) {
+      const far = guess && clues.meters > FAR_METERS;
+      const radius = far ? Math.round(clues.meters * 0.8) : (clues.meters != null ? clues.meters : 800) + 300;
+      const at = far ? guess : center;
+      let found = await tryCall(scene2, adapter2, "searchNearby", clues.landmark, at, radius);
+      if (scene2.stopped) return scene2;
+      if ((found || []).length >= PAGE_SIZE && guess && !far) {
+        const more = await tryCall(scene2, adapter2, "searchNearby", clues.landmark, guess, Math.max(300, Math.round((clues.meters || 400) * 0.5)));
+        if (scene2.stopped) return scene2;
+        found = mergePois(found, more);
+      }
+      const inside = (found || []).filter((p) => p.location && inZone(p.location));
+      inside.sort((a, b) => {
+        const da = clues.meters == null ? 0 : Math.abs(distance(center, a.location) * WALK_DETOUR - clues.meters);
+        const db = clues.meters == null ? 0 : Math.abs(distance(center, b.location) * WALK_DETOUR - clues.meters);
+        return da - db || String(a.id).localeCompare(String(b.id));
+      });
+      const take = inside.slice(0, LIMITS.maxWalkRoutes);
+      for (const poi of take) {
+        const walked = await tryCall(scene2, adapter2, "walk", center, poi.location);
+        if (scene2.stopped) return scene2;
+        if (!walked) continue;
+        const diff = travel == null ? 0 : Math.max(0, clues.meters - walked.distance, walked.distance - travel);
+        const strict = clues.meters == null || diff <= tol;
+        const soft = strict || guess && diff <= Math.max(tol * 2, clues.meters * 0.45);
+        if (!soft) continue;
+        if (hasDir) {
+          const b0 = firstBearing(walked, center, poi.location);
+          if (b0 == null || angleDiff(b0, dir) > BEARING_TOL) continue;
+        }
+        const arrival = lastBearing(walked, center, poi.location);
+        if (arrival == null) continue;
+        if (strict) verified.push({ poi, walk: walked, arrival });
+        pushAnchor(poi, arrival);
+      }
+      scene2.anchorOptions = anchors.slice(0, ANCHOR_CAP);
+      if (!verified.length) {
+        if (!guess) return fail(scene2);
+        unmatched = true;
+        verified = virtual();
+      } else if (hasSameName(scene2.anchorOptions)) {
+        scene2.mouths = [];
+        scene2.lanes = [];
+        scene2.ask = null;
+        return scene2;
+      }
+    } else if (guess) {
+      verified = virtual();
+    } else if (!shortcut && !hasDir && travel && foodTerm && skips.direction) {
+      const found = await tryCall(scene2, adapter2, "searchNearby", foodTerm, center, outer);
+      if (scene2.stopped) return scene2;
+      const matches = mergePois([], found || []).filter((p) => p.location && inZone(p.location) && p.name?.includes(foodTerm)).sort((a, b) => Math.abs(distance(center, a.location) - travel / WALK_DETOUR) - Math.abs(distance(center, b.location) - travel / WALK_DETOUR));
+      if (matches.length) {
+        const group = { id: "ring", name: "起点周围", ring: true, wide: true, path: [] };
+        group.pois = matches.slice(0, MAX_WIDE_POIS).map((p) => toCandidate({ p, fit: 4 }, group));
+        scene2.lanes.push(group);
+        scene2.band = { center, dir: 0, half: 180, inner, outer };
+      }
+      scene2.message = matches.length ? "只按距离和品类找了一圈，方向还没确认" : "还缺一个方向或巷口标志，暂时没找到相符的店。";
+      return scene2;
+    } else {
+      scene2.message = (hasDir ? "还缺一个大概距离" : "还缺一个方向") + "，或者巷口的标志，巷段没法画。";
+      return scene2;
+    }
+    verified.sort((a, b) => {
+      const da = a.walk ? Math.abs(a.walk.distance - (clues.meters || 0)) : 0;
+      const db = b.walk ? Math.abs(b.walk.distance - (clues.meters || 0)) : 0;
+      return da - db;
+    });
+    verified = verified.slice(0, 3);
+    scene2.mouths = verified.map((v) => ({
+      id: v.poi.id,
+      name: v.poi.name,
+      address: v.poi.address || "",
+      location: v.poi.location
+    }));
+    if (!clues.turn && !skips.turn && !shortcut) {
+      scene2.ask = question("turn");
+      return scene2;
+    }
+    const turn = clues.turn || null;
+    scene2.lanes = [];
+    for (const v of verified) {
+      const built = lanePath(v.poi.location, v.arrival, FOOD_BUFFER, LANE_LEN, turn);
+      let path = built.path;
+      let approx = false;
+      const walked = await tryCall(scene2, adapter2, "walk", v.poi.location, built.path[built.path.length - 1]);
+      if (scene2.stopped) return scene2;
+      const stuck = walked ? stickToRoad(walked, built, LANE_LEN) : null;
+      if (stuck) path = stuck.path;
+      else approx = true;
+      scene2.lanes.push({
+        id: "lane-" + v.poi.id + "-" + (turn || "直"),
+        mouthId: v.poi.id,
+        name: v.poi.name,
+        path,
+        bearing: built.bearing,
+        approx,
+        wide: !!v.virtual && !unmatched,
+        note: unmatched ? "（「" + clues.landmark + "」没对上，按距离估的）" : v.virtual ? "（没有巷口标志，按距离估的）" : "",
+        text: LANE_TEXT,
+        pois: []
+      });
+    }
+    if (unmatched) return scene2;
+    if (shortcut) return scene2;
+    if (!clues.food && !skips.food) {
+      scene2.ask = question("food");
+      return scene2;
+    }
+    if (!clues.food) return scene2;
+    for (const lane of scene2.lanes) {
+      if (lane.wide) {
+        const radius = Math.round(Math.min(650, Math.max(200, travel * (clues.moreMeters ? 0.48 : 0.4))));
+        const hits2 = await collectFood(guess, radius);
+        if (hits2 == null || scene2.stopped) return scene2;
+        const kept2 = hits2.filter((row) => row.p.location && inZone(row.p.location) && (!turn || row.fit >= 4 || distanceToPolyline(row.p.location, lane.path) <= FOOD_BUFFER || angleDiff(bearing(guess, row.p.location), lane.bearing) <= 90));
+        const detour = (p) => distance(guess, p.location) + (turn && foodTerm && angleDiff(bearing(guess, p.location), lane.bearing) > 90 ? FOOD_BUFFER : 0);
+        kept2.sort((a, b) => b.fit - a.fit || detour(a.p) - detour(b.p) || String(a.p.id).localeCompare(String(b.p.id)));
+        lane.pois = kept2.slice(0, MAX_WIDE_POIS).map((row) => toCandidate(row, lane, distance(guess, row.p.location)));
+        continue;
+      }
+      const mid = polylineMidpoint(lane.path);
+      if (!mid) continue;
+      const hits = await collectFood(mid, FOOD_RADIUS);
+      if (hits == null || scene2.stopped) return scene2;
+      const kept = [];
+      for (const row of hits) {
+        if (!row.p.location) continue;
+        const along = distanceToPolyline(row.p.location, lane.path);
+        const limit = row.fit >= 3 ? FOOD_SOFT : FOOD_BUFFER;
+        if (along <= limit) kept.push({ ...row, along });
+      }
+      kept.sort((a, b) => b.fit - a.fit || (Math.abs(a.along - b.along) <= 1 ? 0 : a.along - b.along) || String(a.p.id).localeCompare(String(b.p.id)));
+      lane.pois = kept.map((row) => toCandidate(row, lane, row.along));
+    }
+    return scene2;
+    function fitOf(p, fromTerm) {
+      const blob = (p.name || "") + (p.type || "");
+      if (foodTerm && p.name?.includes(foodTerm)) return 4;
+      if (foodTerm && (fromTerm || blob.includes(foodTerm))) return 3;
+      if (foodTerm) return 1;
+      return 2;
+    }
+    async function collectFood(at, radius) {
+      if (!at) return [];
+      const broad = foodTerm.endsWith("面") ? "面馆" : clues.food ? String(clues.food).trim() : "";
+      const queries = [];
+      if (foodTerm) queries.push({ kw: foodTerm, fromTerm: true });
+      if (broad && broad !== foodTerm) queries.push({ kw: broad, fromTerm: false });
+      const byId = /* @__PURE__ */ new Map();
+      for (const q of queries) {
+        const found = await tryCall(scene2, adapter2, "searchNearby", q.kw, at, radius);
+        if (scene2.stopped) return null;
+        for (const p of found || []) {
+          if (!p || !p.id || !p.location) continue;
+          const fit = fitOf(p, q.fromTerm);
+          const prev = byId.get(p.id);
+          if (!prev || fit > prev.fit) byId.set(p.id, { p, fit });
+        }
+      }
+      return [...byId.values()];
+    }
+    function toCandidate(row, lane, along) {
+      const p = row.p;
+      const weak = !!lane.wide || row.fit <= 1 || along != null && along > FOOD_BUFFER;
+      return {
+        id: p.id,
+        name: p.name,
+        address: p.address || "",
+        location: p.location,
+        label: weak ? WIDE_LABEL : POI_LABEL,
+        laneId: lane.id
+      };
+    }
+    async function listLandmarks(keyword, at, radius, alt) {
+      let found = await tryCall(scene2, adapter2, "searchNearby", keyword, at, radius);
+      if (scene2.stopped) return null;
+      if ((found || []).length >= PAGE_SIZE && alt) {
+        const more = await tryCall(scene2, adapter2, "searchNearby", keyword, alt, Math.max(300, Math.round((clues.meters || 400) * 0.5)));
+        if (scene2.stopped) return null;
+        found = mergePois(found, more);
+      }
+      return (found || []).filter((p) => p && p.id && p.location && p.id !== "virtual-mouth");
+    }
+    function capAnchors(list, near2) {
+      const rows = (list || []).slice().sort((a, b) => distance(near2, a.location) - distance(near2, b.location) || String(a.id).localeCompare(String(b.id)));
+      const out = [];
+      for (const p of rows) {
+        const row = poiAnchor(p, null);
+        if (!row) continue;
+        out.push(row);
+        if (out.length >= ANCHOR_CAP) break;
+      }
+      return out;
+    }
+    function inZone(point) {
+      if (clues.meters != null) return inBand(point, center, dir, half, inner, outer);
+      if (hasDir) return inSector(point, center, dir, HALF, 1100);
+      return distance(center, point) <= 1100;
+    }
+  }
+  function applyExclusions(scene2, excluded) {
+    const ids = new Set(excluded || []);
+    if (!scene2) return scene2;
+    const lanes = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const lane of scene2.lanes || []) {
+      if (ids.has(lane.id)) continue;
+      const pois = (lane.pois || []).filter((p) => {
+        if (ids.has(p.id) || seen.has(p.id)) return false;
+        seen.add(p.id);
+        return true;
+      });
+      if (lane.ring && !pois.length) continue;
+      lanes.push({ ...lane, pois, text: pois.length ? lane.text : LANE_TEXT });
+    }
+    const mouths = (scene2.mouths || []).filter((m) => !ids.has(m.id));
+    const anchorOptions = (scene2.anchorOptions || []).filter((a) => a && a.id && a.id !== "virtual-mouth" && !ids.has(a.id) && a.location);
+    if (scene2.lanes?.some((l) => l.ring) && !lanes.length) return { ...scene2, lanes, mouths, anchorOptions, message: "候选已排除，还记得哪个方向或路口吗？" };
+    return { ...scene2, lanes, mouths, anchorOptions };
+  }
+  function sceneGraphics(scene2) {
+    const markers = [];
+    const polylines = [];
+    if (!scene2) return { sector: null, band: null, polylines, markers };
+    if (scene2.origin && scene2.origin.location) {
+      markers.push({ kind: "origin", id: scene2.origin.id, location: scene2.origin.location, title: scene2.origin.name || "起点" });
+    }
+    for (const m of scene2.mouths || []) {
+      markers.push({ kind: "mouth", id: m.id, location: m.location, title: m.name || "巷口" });
+    }
+    for (const lane of scene2.lanes || []) {
+      if (!lane.ring) polylines.push({ kind: "lane", id: lane.id, path: lane.path });
+      for (const p of lane.pois || []) {
+        markers.push({ kind: "poi", id: p.id, location: p.location, title: p.name, label: p.label });
+      }
+    }
+    return { sector: scene2.sector, band: scene2.band, polylines, markers };
+  }
+  function laneMidpoint(lane) {
+    if (!lane) return null;
+    return polylineMidpoint(lane.path);
+  }
+  function walkNavUrl(location, name) {
+    if (!location || location.length < 2) return "";
+    const lng = Number(location[0]), lat = Number(location[1]);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return "";
+    const label = encodeURIComponent(String(name || ""));
+    return "https://uri.amap.com/navigation?to=" + lng + "," + lat + "," + label + "&mode=walk&callnative=1&src=yanlu-zhaodian";
+  }
+
+  // session.js
+  function derive(actions2, draft2 = "") {
+    const says = [];
+    const skips = {};
+    const excluded = [];
+    let chosen = null;
+    for (const a of actions2 || []) {
+      if (a.t === "say") {
+        const text = String(a.text || "").trim();
+        if (text) says.push(text);
+        if (a.skip) skips[a.skip] = true;
+      } else if (a.t === "exclude" && a.id) {
+        excluded.push(a.id);
+      } else if (a.t === "choose" && a.place) {
+        chosen = a.place;
+      }
+    }
+    const extra = String(draft2 || "").trim();
+    if (extra) says.push(extra);
+    return { text: says.join("。"), skips, excluded, chosen };
+  }
+  function clueSignature(clues, chosen, skips) {
+    const c = clues || {};
+    return JSON.stringify({
+      origin: c.origin || null,
+      city: c.city || null,
+      direction: c.direction || null,
+      meters: c.meters == null ? null : c.meters,
+      moreMeters: !!c.moreMeters,
+      turn: c.turn || null,
+      landmark: c.landmark || null,
+      food: c.food || null,
+      foodTerm: c.foodTerm || null,
+      relation: c.relation === "对面" || c.relation === "旁边" ? c.relation : null,
+      unlisted: !!c.unlisted,
+      chosen: chosen && chosen.id || null,
+      skips: Object.keys(skips || {}).filter((k) => skips[k]).sort()
+    });
+  }
+  function planUpdate(prevSig, nextSig, hasScene) {
+    if (hasScene && prevSig === nextSig) return "paint";
+    return "fetch";
+  }
+
+  // mode.js
+  function resolveMode(config) {
+    const key = config && String(config.key || "").trim();
+    const securityJsCode = config && String(config.securityJsCode || "").trim();
+    if (key && securityJsCode) return { mode: "live", key, securityJsCode };
+    return { mode: "replay" };
+  }
+  var REPLAY_LABEL = "回放，未连高德";
+
+  // ../examples.js
+  var EXAMPLE = {
+    title: "人民广场往西",
+    lines: [
+      "从上海市人民广场出来",
+      "往西走了七百米左右",
+      "巷口有家药店",
+      "左拐进小巷",
+      "好像卖馄饨"
+    ]
+  };
+  var REPLAY_EXAMPLE = {
+    title: "人民广场往东（回放）",
+    lines: [
+      "从上海市人民广场出来",
+      "往东走五百米",
+      "巷口有家药店",
+      "右拐进小巷",
+      "好像卖馄饨"
+    ]
+  };
+  var ANCHOR_EXAMPLE = {
+    title: "药店对面",
+    live: "从上海市人民广场出来，往西走七百米，馄饨摊就在药店的对面，地图没收录",
+    replay: "从上海市人民广场出来，往东走五百米，馄饨摊就在药店的对面，地图没收录"
+  };
+
+  // view.js
+  function mountReplay(canvas, onPick, onPoint) {
+    const ctx = canvas.getContext("2d");
+    const ownerDoc = () => canvas.ownerDocument || globalThis.document || null;
+    const ownerWin = () => {
+      const doc3 = ownerDoc();
+      return doc3 && doc3.defaultView || globalThis.window || null;
+    };
+    let graphics = null;
+    let screenMarkers = [];
+    let lastFrame = null;
+    let pickMode = false;
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(ownerWin() && ownerWin().devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(rect.width * dpr));
+      const h = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      draw2();
+    }
+    function setGraphics(g) {
+      graphics = g || { markers: [], polylines: [] };
+      draw2();
+    }
+    function pointsOf(g) {
+      if (g.focus && g.focus.length >= 2) return g.focus.filter(Boolean);
+      const pts = [];
+      for (const m of g.markers || []) if (m.location) pts.push(m.location);
+      for (const line of g.polylines || []) for (const p of line.path || []) if (p) pts.push(p);
+      if (g.band && g.band.center) {
+        pts.push(...arcPoints(g.band.center, g.band.dir, g.band.half, g.band.outer, 16));
+      } else if (g.sector && g.sector.center) {
+        pts.push(g.sector.center);
+        pts.push(...arcPoints(g.sector.center, g.sector.dir, g.sector.half, g.sector.radius, 16));
+      }
+      return pts;
+    }
+    function draw2() {
+      const w = canvas.width;
+      const h = canvas.height;
+      screenMarkers = [];
+      if (!w || !h) return;
+      const dpr = w / Math.max(1, canvas.getBoundingClientRect().width);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = "#102033";
+      ctx.fillRect(0, 0, w, h);
+      const g = graphics;
+      const pts = g ? pointsOf(g) : [];
+      ctx.fillStyle = "#8ea4b8";
+      ctx.font = `${Math.round(15 * dpr)}px "Iowan Old Style", Palatino, "Songti SC", serif`;
+      if (!pts.length) {
+        lastFrame = null;
+        return;
+      }
+      const anchor = pts[0];
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of pts) {
+        const [x, y] = project(anchor, p);
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+      const doc3 = ownerDoc();
+      const ticket2 = doc3 && doc3.querySelector ? doc3.querySelector(".ticket") : null;
+      const edge = Math.min(h, (ticket2?.getBoundingClientRect().top ?? h / dpr) * dpr);
+      const top = Math.min(105 * dpr, edge * 0.44), bottom = Math.max(top + 1, edge - 50 * dpr);
+      const span = g.focus?.length ? 40 : 80;
+      const scale = Math.max(1e-3, Math.min(
+        (w - 96 * dpr) / Math.max(span, maxX - minX),
+        (bottom - top) / Math.max(span, maxY - minY)
+      ));
+      const sx = (w - (minX + maxX) * scale) / 2;
+      const sy = (top + bottom + (minY + maxY) * scale) / 2;
+      lastFrame = { origin: anchor, scale, sx, sy, dpr };
+      const toXY = (lnglat) => {
+        const [x, y] = project(anchor, lnglat);
+        return [sx + x * scale, sy - y * scale];
+      };
+      const trace = (lnglats) => {
+        lnglats.forEach((p, i) => {
+          const [x, y] = toXY(p);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+      };
+      if (g.band) {
+        const outer = arcPoints(g.band.center, g.band.dir, g.band.half, g.band.outer, 28);
+        const inner = arcPoints(g.band.center, g.band.dir, g.band.half, Math.max(g.band.inner, 1), 28).reverse();
+        ctx.beginPath();
+        trace(outer);
+        trace(inner);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(126, 200, 255, 0.16)";
+        ctx.strokeStyle = "#7ec8ff";
+        ctx.lineWidth = 2 * dpr;
+        ctx.fill();
+        ctx.stroke();
+      } else if (g.sector) {
+        const arc = arcPoints(g.sector.center, g.sector.dir, g.sector.half, g.sector.radius, 28);
+        ctx.beginPath();
+        const [sx2, sy2] = toXY(g.sector.center);
+        ctx.moveTo(sx2, sy2);
+        trace(arc);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(126, 200, 255, 0.12)";
+        ctx.strokeStyle = "#7ec8ff";
+        ctx.lineWidth = 2 * dpr;
+        ctx.fill();
+        ctx.stroke();
+      }
+      for (const line of g.polylines || []) {
+        if (!line.path || line.path.length < 2) continue;
+        ctx.beginPath();
+        trace(line.path);
+        ctx.strokeStyle = "#ffb703";
+        ctx.lineWidth = 5 * dpr;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+      }
+      if (g.focus?.length === 2 && g.markers.some((m) => m.kind === "guess")) {
+        ctx.beginPath();
+        trace(g.focus);
+        ctx.setLineDash([4 * dpr, 6 * dpr]);
+        ctx.strokeStyle = "#9eb7c1";
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      const kindColor = { origin: "#f4f7fb", mouth: "#d7c4a3", poi: "#ff6b4a", anchor: "#d7c4a3", guess: "#c23b32" };
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const placed = [];
+      for (const m of g.markers || []) {
+        if (!m.location) continue;
+        const [x, y] = toXY(m.location);
+        screenMarkers.push({ id: m.id, kind: m.kind, title: m.title, x: x / dpr, y: y / dpr });
+        ctx.beginPath();
+        if (m.kind === "guess") {
+          ctx.strokeStyle = "#ff8c66";
+          ctx.lineWidth = 2 * dpr;
+          ctx.setLineDash([4 * dpr, 3 * dpr]);
+          ctx.arc(x, y, 8 * dpr, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (m.kind === "anchor") {
+          ctx.fillStyle = "#d7c4a3";
+          ctx.fillRect(x - 6 * dpr, y - 6 * dpr, 12 * dpr, 12 * dpr);
+        } else {
+          ctx.fillStyle = kindColor[m.kind] || "#fff";
+          ctx.arc(x, y, (m.kind === "poi" ? 7 : 5) * dpr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (m.title) {
+          ctx.fillStyle = "#e7eef6";
+          ctx.font = `${Math.round(13 * dpr)}px "PingFang SC", "Avenir Next", sans-serif`;
+          const title = m.kind === "guess" ? "推测位置" : m.title.replace(/^模拟 · /, "");
+          const textW = ctx.measureText(title).width;
+          let tx = x + 12 * dpr;
+          if (tx + textW > w - 8 * dpr) tx = Math.max(8 * dpr, x - 12 * dpr - textW);
+          let ty = m.kind === "guess" ? y + 20 * dpr : m.kind === "anchor" ? y - 18 * dpr : y;
+          for (const prev of placed) {
+            if (Math.abs(prev.x - tx) < textW && Math.abs(prev.y - ty) < 16 * dpr) ty += 18 * dpr;
+          }
+          if (ty > h - 8 * dpr) ty = Math.max(16 * dpr, y - 18 * dpr);
+          placed.push({ x: tx, y: ty });
+          ctx.fillText(title, tx, ty);
+        }
+      }
+      let metres = 100;
+      while (metres * scale > w * 0.4 && metres >= 25) metres /= 2;
+      while (metres * scale < 48 * dpr) metres *= 2;
+      const bar = metres * scale;
+      const bx = 24 * dpr;
+      const by = edge - 12 * dpr;
+      ctx.strokeStyle = "#e7eef6";
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + bar, by);
+      ctx.stroke();
+      ctx.fillStyle = "#e7eef6";
+      ctx.font = `${Math.round(12 * dpr)}px "PingFang SC", sans-serif`;
+      ctx.fillText(metres + " 米", bx, by - 12 * dpr);
+    }
+    function unproject(cssX, cssY) {
+      const f = lastFrame;
+      if (!f || !f.scale) return null;
+      const x = cssX * f.dpr;
+      const y = cssY * f.dpr;
+      const east = (x - f.sx) / f.scale;
+      const north = (f.sy - y) / f.scale;
+      const lat = f.origin[1] + north / METRES_PER_DEGREE;
+      const cos = Math.cos(f.origin[1] * Math.PI / 180);
+      const lng = f.origin[0] + east / (METRES_PER_DEGREE * (cos || 1));
+      return [lng, lat];
+    }
+    canvas.addEventListener("click", (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      if (pickMode && onPoint) {
+        const lnglat = unproject(x, y);
+        if (lnglat) onPoint(lnglat);
+        return;
+      }
+      if (!onPick) return;
+      let best = null, bestD = 18;
+      for (const m of screenMarkers) {
+        const d = Math.hypot(m.x - x, m.y - y);
+        if (d < bestD) {
+          best = m;
+          bestD = d;
+        }
+      }
+      if (best && best.kind !== "origin" && best.kind !== "anchor" && best.kind !== "guess") onPick(best);
+    });
+    const doc2 = ownerDoc();
+    const viewWin = ownerWin();
+    const ticket = doc2 && doc2.querySelector ? doc2.querySelector(".ticket") : null;
+    if (ticket && viewWin && viewWin.ResizeObserver) new viewWin.ResizeObserver(draw2).observe(ticket);
+    return {
+      setGraphics,
+      resize,
+      setPickMode(v) {
+        pickMode = !!v;
+      }
+    };
+  }
+
+  // anchor.js
+  var DEFAULT_OFFSET_M = 20;
+  var OFFSET_PRESETS = [10, 20, 40];
+  var MAX_OFFSET_M = 1e3;
+  var SIDES = { 东: 90, 南: 180, 西: 270, 北: 0, 东南: 135, 东北: 45, 西南: 225, 西北: 315 };
+  function validLocation(loc) {
+    if (!Array.isArray(loc) || loc.length < 2) return null;
+    const lng = loc[0], lat = loc[1];
+    if (typeof lng !== "number" || typeof lat !== "number") return null;
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+    if (lng < -180 || lng > 180 || lat < -90 || lat > 90) return null;
+    return [lng, lat];
+  }
+  function formatGcj(loc) {
+    const p = validLocation(loc);
+    if (!p) return "";
+    return p[0].toFixed(6) + "," + p[1].toFixed(6);
+  }
+  function resolveBearing(side) {
+    if (typeof side === "number" && Number.isFinite(side)) return (side % 360 + 360) % 360;
+    if (typeof side !== "string") return null;
+    const name = side.trim();
+    if (!name || name === "记不清") return null;
+    return Object.prototype.hasOwnProperty.call(SIDES, name) ? SIDES[name] : null;
+  }
+  function parseMetres(value) {
+    if (typeof value === "number") return Number.isFinite(value) ? value : null;
+    const m = String(value ?? "").trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*(米|m)?$/i);
+    if (!m) return null;
+    const n = Number(m[1]);
+    return Number.isFinite(n) ? n : null;
+  }
+  function inferOffset(location, opts = {}) {
+    const loc = validLocation(location);
+    if (!loc) return { point: null, reason: "bad-coord", bearing: null, metres: null };
+    const deg = resolveBearing(opts.side != null ? opts.side : opts.bearing);
+    if (deg == null) return { point: null, reason: "no-direction", bearing: null, metres: null };
+    const metres = parseMetres(opts.metres);
+    if (metres == null || metres <= 0 || metres > MAX_OFFSET_M) {
+      return { point: null, reason: "bad-distance", bearing: deg, metres: null };
+    }
+    return { point: destination(loc, deg, metres), reason: "", bearing: deg, metres };
+  }
+  function bearingFromClick(anchorLoc, clickLoc) {
+    const a = validLocation(anchorLoc);
+    const b = validLocation(clickLoc);
+    if (!a || !b) return { bearing: null, reason: "bad-coord" };
+    if (distance(a, b) < 2) return { bearing: null, reason: "same-point" };
+    return { bearing: bearing(a, b), reason: "" };
+  }
+  function sideLabel(side) {
+    const deg = resolveBearing(side);
+    if (deg == null) return "";
+    if (typeof side === "string" && SIDES[side.trim()] != null) return side.trim();
+    const names = [["北", 0], ["东北", 45], ["东", 90], ["东南", 135], ["南", 180], ["西南", 225], ["西", 270], ["西北", 315]];
+    let best = names[0], diff = 999;
+    for (const n of names) {
+      const d = angleDiff(deg, n[1]);
+      if (d < diff) {
+        diff = d;
+        best = n;
+      }
+    }
+    return "地图上点的方向（约" + best[0] + "）";
+  }
+  function wantsAnchor(clues) {
+    if (!clues) return false;
+    return clues.unlisted === true || clues.relation === "对面" || clues.relation === "旁边";
+  }
+  function isVirtualPoi(p) {
+    if (!p) return true;
+    if (p.virtual === true) return true;
+    const id = String(p.id || "");
+    if (id === "virtual-mouth" || id.startsWith("virtual")) return true;
+    if (/估计/.test(String(p.name || ""))) return true;
+    return false;
+  }
+  function listAnchors(scene2, nearby) {
+    const sceneObj = scene2 || {};
+    const provided = Array.isArray(sceneObj.anchorOptions) ? sceneObj.anchorOptions.filter((p) => !isVirtualPoi(p)) : null;
+    let rows = provided ? provided : (sceneObj.mouths || []).filter((p) => !isVirtualPoi(p));
+    if (!rows.length) rows = (nearby || []).filter((p) => !isVirtualPoi(p));
+    const out = [];
+    for (const p of rows) {
+      const loc = validLocation(p.location);
+      if (!loc) continue;
+      const id = String(p.id || "");
+      const address = p.address || "";
+      if (out.some((x) => x.id === id && x.address === address)) continue;
+      out.push({
+        id: id || "loc-" + out.length,
+        name: p.name || "未命名",
+        address,
+        location: loc,
+        arrival: typeof p.arrival === "number" && Number.isFinite(p.arrival) ? p.arrival : null,
+        role: "landmark"
+      });
+    }
+    if (!out.length && sceneObj.origin && !isVirtualPoi(sceneObj.origin)) {
+      const loc = validLocation(sceneObj.origin.location);
+      if (loc) {
+        out.push({
+          id: String(sceneObj.origin.id || "origin"),
+          name: sceneObj.origin.name || "起点",
+          address: sceneObj.origin.address || "",
+          location: loc,
+          arrival: null,
+          role: "origin"
+        });
+      }
+    }
+    return out;
+  }
+  function pickLabel(item) {
+    if (!item) return "点这个地点";
+    if (item.role === "origin") return "先到这个起点";
+    if (/药/.test(item.name || "")) return "是这家药店";
+    return "是这家：" + (item.name || "这个地点");
+  }
+  function freshAnchor() {
+    return {
+      open: false,
+      manual: false,
+      selectedId: null,
+      side: null,
+      metres: DEFAULT_OFFSET_M,
+      forgotten: false,
+      pickOnMap: false
+    };
+  }
+  function nextAnchorState(state, action, value) {
+    const base = { ...freshAnchor(), ...state || {} };
+    if (action === "reset" || action === "say" || action === "undo" || action === "exclude") return freshAnchor();
+    if (action === "select") {
+      return {
+        ...base,
+        open: true,
+        selectedId: value == null ? null : String(value),
+        side: null,
+        metres: DEFAULT_OFFSET_M,
+        forgotten: false,
+        pickOnMap: false
+      };
+    }
+    if (action === "forget") return { ...base, forgotten: true, side: null, pickOnMap: false };
+    if (action === "side") return { ...base, forgotten: false, side: value, pickOnMap: false, metres: base.metres || DEFAULT_OFFSET_M };
+    if (action === "metres") {
+      const metres = parseMetres(value);
+      if (metres == null || metres <= 0 || metres > MAX_OFFSET_M) return base;
+      return { ...base, metres };
+    }
+    if (action === "pick") return { ...base, pickOnMap: true, forgotten: false };
+    return base;
+  }
+  function markerTitle(kind, name, replay2) {
+    if (kind === "guess") return replay2 ? "模拟推测点（非实测）" : "推测点（非实测）";
+    if (kind === "anchor") return (replay2 ? "模拟 · " : "") + (name || "地标");
+    return name || "";
+  }
+  function anchorGraphics(item, guess, replay2) {
+    const markers = [];
+    if (item && validLocation(item.location)) {
+      markers.push({
+        kind: "anchor",
+        id: "anchor:" + item.id,
+        location: item.location,
+        title: markerTitle("anchor", item.name, replay2)
+      });
+    }
+    const g = validLocation(guess);
+    if (g) {
+      markers.push({
+        kind: "guess",
+        id: "guess",
+        location: g,
+        title: markerTitle("guess", "", replay2)
+      });
+    }
+    const focus = [];
+    if (item && validLocation(item.location)) focus.push(item.location);
+    if (g) focus.push(g);
+    return { markers, focus };
+  }
+  function landmarkNav(location, name, replay2) {
+    if (replay2) return { href: "", note: "回放是模拟点，不能导航。" };
+    const href = walkNavUrl(location, name);
+    if (!href) return { href: "", note: "这个点的坐标无效，不能导航。" };
+    return { href, note: "" };
+  }
+
+  // <stdin>
+  var doc = null;
+  var win = null;
+  var $ = (id) => doc.getElementById(id);
+  var promptEl = null;
+  var logEl = null;
+  var resultsEl = null;
+  var chipsEl = null;
+  var form = null;
+  var input = null;
+  var statusEl = null;
+  var captionEl = null;
+  var callEl = null;
+  var flagEl = null;
+  var micBtn = null;
+  var micNote = null;
+  var demoBtn = null;
+  var replayCanvas = null;
+  var amapEl = null;
+  function bindDom() {
+    promptEl = $("prompt");
+    logEl = $("log");
+    resultsEl = $("results");
+    chipsEl = $("chips");
+    form = $("say-form");
+    input = $("say");
+    statusEl = $("status");
+    captionEl = $("caption");
+    callEl = $("call-count");
+    flagEl = $("mode-flag");
+    micBtn = $("mic");
+    micNote = $("mic-note");
+    demoBtn = $("demo");
+    replayCanvas = $("replay");
+    amapEl = $("amap");
+    replay = mountReplay(replayCanvas, (hit) => {
+      statusEl.textContent = (hit.title || "这段") + " · 可以排除";
+      exclude(hit.kind === "lane" ? hit.id : hit.id);
+    }, (lnglat) => {
+      applyMapBearing(lnglat);
+    });
+  }
+  var counter = null;
+  var actions = [];
+  var draft = "";
+  var scene = null;
+  var lastSig = "";
+  var token = 0;
+  var sceneGeneration = 0;
+  var desiredSig = null;
+  var scenePending = true;
+  var renderSerial = 0;
+  var recognition = null;
+  var recognitionStopping = false;
+  var timer = 0;
+  var demoToken = 0;
+  var demoSerial = 0;
+  var adapter = null;
+  var map = null;
+  var live = false;
+  var cards = /* @__PURE__ */ new Map();
+  var inflight = /* @__PURE__ */ new Map();
+  var reqSerial = 0;
+  var PLACE_MATCH_M = 20;
+  var anchorUi = freshAnchor();
+  var replay = null;
+  function sleep(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+  function currentDerived() {
+    return derive(actions, draft);
+  }
+  function cluesOf(d) {
+    const derived = d || currentDerived();
+    const clues = readClues(derived.text);
+    if (anchorUi.manual) clues.unlisted = true;
+    return clues;
+  }
+  function dropAnchor(action) {
+    anchorUi = nextAnchorState(anchorUi, action);
+  }
+  function clearInference() {
+    const manual = anchorUi.manual;
+    const open = anchorUi.open;
+    anchorUi = freshAnchor();
+    anchorUi.manual = manual;
+    anchorUi.open = open;
+  }
+  function near(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length < 2 || b.length < 2) return false;
+    if (![a[0], a[1], b[0], b[1]].every((n) => typeof n === "number" && Number.isFinite(n))) return false;
+    return distance(a, b) <= PLACE_MATCH_M;
+  }
+  function spotOf(visible, id) {
+    if (!visible || !id) return null;
+    for (const lane of visible.lanes || []) {
+      if (lane.id === id) return laneMidpoint(lane);
+      for (const p of lane.pois || []) if (p.id === id && p.location) return p.location;
+    }
+    for (const m of visible.mouths || []) if (m.id === id && m.location) return m.location;
+    for (const a of visible.anchorOptions || []) if (a.id === id && a.location) return a.location;
+    if (visible.origin && visible.origin.id === id) return visible.origin.location || null;
+    return null;
+  }
+  function excludedIds() {
+    const ids = [];
+    for (const a of actions) {
+      if (a.t !== "exclude" || !a.id) continue;
+      if (a.at) {
+        const now = spotOf(scene, a.id);
+        if (!now || !near(now, a.at)) continue;
+      }
+      ids.push(a.id);
+    }
+    return ids;
+  }
+  function currentVisible() {
+    return !scenePending && scene ? applyExclusions(scene, excludedIds()) : null;
+  }
+  function cardKey(key) {
+    return JSON.stringify([lastSig, key]);
+  }
+  function cardFor(key, at) {
+    const card = cards.get(cardKey(key));
+    if (!card || !at || card.at[0] !== at[0] || card.at[1] !== at[1]) return null;
+    return card;
+  }
+  function beginLookup(key, at) {
+    if (scenePending) return null;
+    const request = { key: cardKey(key), generation: sceneGeneration, id: ++reqSerial };
+    inflight.set(request.key, request);
+    publishCard(request, { loading: true, at });
+    return request;
+  }
+  function publishCard(request, card) {
+    if (scenePending || request.generation !== sceneGeneration || inflight.get(request.key)?.id !== request.id) return;
+    cards.set(request.key, card);
+    if (!card.loading) inflight.delete(request.key);
+    render(currentVisible(), currentDerived());
+  }
+  function invalidateRequests() {
+    ++sceneGeneration;
+    for (const key of inflight.keys()) {
+      if (cards.get(key)?.loading) cards.delete(key);
+    }
+    inflight.clear();
+  }
+  function invalidateLookups() {
+    invalidateRequests();
+    cards.clear();
+    desiredSig = null;
+    scenePending = true;
+  }
+  function sceneEvent(el, type, handler) {
+    const rendered = renderSerial;
+    el.addEventListener(type, (ev) => {
+      if (scenePending || rendered !== renderSerial) {
+        ev.preventDefault();
+        return;
+      }
+      handler(ev);
+    });
+  }
+  function render(visible, derived) {
+    ++renderSerial;
+    const d = derived || currentDerived();
+    const clues = cluesOf(d);
+    const ambiguous = visible?.anchorOptions?.length && !visible.ask && !visible.lanes?.length;
+    if (wantsAnchor(clues) || ambiguous) anchorUi.open = true;
+    else if (!anchorUi.manual) anchorUi.open = false;
+    logEl.textContent = "";
+    for (const a of actions) {
+      if (a.t !== "say") continue;
+      const li = doc.createElement("li");
+      li.textContent = a.text;
+      logEl.append(li);
+    }
+    const resolved = visible?.origin && !visible.needChoice && !visible.stopped;
+    const anchorReady = anchorUi.open && resolved;
+    if (anchorReady) visible = { ...visible, ask: null, lanes: [], mouths: [] };
+    if (!visible) {
+      promptEl.textContent = "从哪里出来的？";
+    } else if (anchorReady) {
+      const { item, choices } = anchorChoices(visible);
+      promptEl.textContent = !item ? choices[0]?.role === "origin" ? "还没认出地标，先回到起点？" : "你记得的是哪一处？" : anchorUi.forgotten ? "先到这里，再看周围" : anchorUi.pickOnMap ? "在图上点一下店的方向" : "店在这个地点的哪一边？";
+    } else if (visible.message) {
+      promptEl.textContent = visible.message;
+    } else if (visible.ask) {
+      promptEl.textContent = visible.ask.text;
+    } else if ((visible.lanes || []).some((l) => l.pois && l.pois.length)) {
+      promptEl.textContent = visible.lanes.every((l) => l.pois.every((p) => p.label === WIDE_LABEL)) ? WIDE_PROMPT : "可能是这家";
+    } else if ((visible.lanes || []).length) {
+      promptEl.textContent = LANE_TEXT;
+    } else if (visible.origin) {
+      promptEl.textContent = "还想起别的吗？";
+    } else {
+      promptEl.textContent = "从哪里出来的？";
+    }
+    chipsEl.textContent = "";
+    const chips = visible && visible.ask && !visible.empty ? visible.ask.chips || [] : [];
+    for (const chip of chips) {
+      const b = doc.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = chip.label;
+      sceneEvent(b, "click", () => {
+        if (chip.choose) return choose(chip.choose);
+        stopDemo();
+        if (chip.choose) choose(chip.choose);
+        else commit(chip.say || chip.label, chip.skip || null);
+      });
+      chipsEl.append(b);
+    }
+    resultsEl.textContent = "";
+    if (resolved && (anchorReady || visible.lanes?.length || visible.anchorOptions?.length || !visible.ask)) {
+      resultsEl.append(anchorPanel(visible, clues));
+    }
+    if (visible && !(visible.lanes || []).length) {
+      for (const m of visible.mouths || []) {
+        const p = doc.createElement("p");
+        p.className = "mouth";
+        p.textContent = "巷口候选 · " + (m.name || "未命名");
+        resultsEl.append(p);
+      }
+    }
+    for (const lane of visible && visible.lanes || []) {
+      const box = doc.createElement("article");
+      box.className = "candidate";
+      if (lane.pois && lane.pois.length) {
+        for (const p of lane.pois) {
+          const row = doc.createElement("div");
+          row.className = "poi";
+          const name = doc.createElement("strong");
+          name.textContent = p.name;
+          const tag = doc.createElement("span");
+          tag.className = "tag";
+          tag.textContent = p.label;
+          const addr = doc.createElement("span");
+          addr.className = "addr";
+          addr.textContent = p.address || "";
+          const yes = doc.createElement("button");
+          yes.type = "button";
+          yes.textContent = "就是这家";
+          sceneEvent(yes, "click", () => confirmPoi(p));
+          const btn = doc.createElement("button");
+          btn.type = "button";
+          btn.textContent = "排除";
+          sceneEvent(btn, "click", () => exclude(p.id));
+          row.append(name, tag, addr, yes, btn);
+          box.append(row);
+          const card = cardFor("poi:" + p.id, p.location);
+          if (card) box.append(cardEl(card));
+        }
+      } else {
+        const p = doc.createElement("p");
+        p.textContent = LANE_TEXT;
+        box.append(p);
+        const where = doc.createElement("button");
+        where.type = "button";
+        where.textContent = "这段在哪";
+        sceneEvent(where, "click", () => locateLane(lane));
+        box.append(where);
+        const card = cardFor("lane:" + lane.id, laneMidpoint(lane));
+        if (card) box.append(cardEl(card));
+      }
+      const head = doc.createElement("p");
+      head.className = "lane-head";
+      head.textContent = lane.ring ? "起点周围" : "巷段 · " + (lane.name || "未命名");
+      if (lane.approx) {
+        const note = doc.createElement("span");
+        note.className = "approx";
+        note.textContent = APPROX_NOTE;
+        head.append(note);
+      }
+      if (lane.note) {
+        const why = doc.createElement("span");
+        why.className = "approx";
+        why.textContent = lane.note;
+        head.append(why);
+      }
+      box.prepend(head);
+      const ex = doc.createElement("button");
+      ex.type = "button";
+      ex.textContent = lane.ring ? "排除这一组" : "排除这段";
+      sceneEvent(ex, "click", () => exclude(lane.id));
+      box.append(ex);
+      resultsEl.append(box);
+    }
+    if (statusEl.textContent === "正在对地图…") statusEl.textContent = "";
+    draw(visible, clues);
+    if (doc.activeElement !== input) doc.querySelector(".ticket").scrollTop = 0;
+  }
+  function cardEl(card) {
+    const box = doc.createElement("div");
+    box.className = "card";
+    if (card.loading) {
+      const p = doc.createElement("p");
+      p.className = "card-line";
+      p.textContent = "正在查…";
+      box.append(p);
+      return box;
+    }
+    if (card.error) {
+      const p = doc.createElement("p");
+      p.className = "card-line";
+      p.textContent = card.error;
+      box.append(p);
+      return box;
+    }
+    if (card.title) {
+      const h = doc.createElement("strong");
+      h.textContent = card.title;
+      box.append(h);
+    }
+    for (const line of card.lines || []) {
+      const p = doc.createElement("p");
+      p.className = "card-line";
+      p.textContent = line;
+      box.append(p);
+    }
+    if (card.nav) {
+      const a = doc.createElement("a");
+      a.className = "card-nav";
+      a.href = card.nav;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "用高德地图步行导航";
+      sceneEvent(a, "click", () => {
+      });
+      box.append(a);
+    }
+    return box;
+  }
+  async function confirmPoi(poi) {
+    const key = "poi:" + poi.id;
+    const at = Array.isArray(poi.location) ? poi.location.slice() : null;
+    if (!at) return;
+    const request = beginLookup(key, at);
+    if (!request) return;
+    let detail = null;
+    try {
+      detail = await adapter.poiDetail(poi.id);
+    } catch (e) {
+      publishCard(request, { error: e && e.message || "详情没查到。", at });
+      return;
+    }
+    if (!detail) {
+      publishCard(request, { error: "这条店没有查到详情，先按地址过去看看。", at });
+      return;
+    }
+    const detailOk = !detail.location || near(detail.location, at);
+    const lines = [];
+    if (detailOk && detail.address) lines.push(detail.address);
+    else if (poi.address) lines.push(poi.address);
+    if (detailOk && detail.tel) lines.push("电话 " + detail.tel);
+    if (detailOk && detail.rating != null) lines.push("评分 " + detail.rating);
+    if (detailOk && detail.openTime) lines.push("营业 " + detail.openTime);
+    const navAt = detailOk && detail.location ? detail.location : at;
+    const title = detailOk ? detail.name || poi.name : poi.name;
+    publishCard(request, {
+      title,
+      lines,
+      nav: live ? walkNavUrl(navAt, title) : "",
+      at
+    });
+  }
+  async function locateLane(lane) {
+    const key = "lane:" + lane.id;
+    const mid = laneMidpoint(lane);
+    if (!mid) return;
+    const at = mid.slice();
+    const request = beginLookup(key, at);
+    if (!request) return;
+    let where = null;
+    try {
+      where = await adapter.whereIs(at);
+    } catch (e) {
+      publishCard(request, { error: e && e.message || "地址没查到。", at });
+      return;
+    }
+    if (!where || !where.address) {
+      publishCard(request, { error: "这段还没查到门牌号。", at });
+      return;
+    }
+    const navAt = where.location && near(where.location, at) ? where.location : at;
+    publishCard(request, {
+      title: "这段在哪",
+      lines: ["这段在 " + where.address + " 附近"],
+      nav: live ? walkNavUrl(navAt, (lane.name || "巷段") + " " + where.address) : "",
+      at
+    });
+  }
+  function anchorChoices(visible) {
+    const choices = listAnchors(visible);
+    if (anchorUi.selectedId && !choices.some((c) => c.id === anchorUi.selectedId)) {
+      anchorUi = { ...anchorUi, selectedId: null, side: null, forgotten: false, pickOnMap: false, metres: DEFAULT_OFFSET_M };
+    }
+    const item = choices.find((c) => c.id === anchorUi.selectedId) || null;
+    let guess = null;
+    if (item && !anchorUi.forgotten && anchorUi.side != null) {
+      guess = inferOffset(item.location, { side: anchorUi.side, metres: anchorUi.metres, arrival: item.arrival }).point;
+    }
+    return { choices, item, guess };
+  }
+  function anchorPanel(visible, clues) {
+    const wrap = doc.createElement("div");
+    wrap.className = "anchor-box";
+    if (!anchorUi.open) {
+      const open = doc.createElement("button");
+      open.type = "button";
+      open.id = "unlisted-path";
+      open.textContent = "店没收录，找位置";
+      sceneEvent(open, "click", () => {
+        anchorUi = { ...anchorUi, open: true, manual: true };
+        render(currentVisible(), currentDerived());
+      });
+      wrap.append(open);
+      return wrap;
+    }
+    const { choices, item, guess } = anchorChoices(visible);
+    if (anchorUi.manual) {
+      const back = doc.createElement("button");
+      back.textContent = "返回找店";
+      back.type = "button";
+      sceneEvent(back, "click", () => {
+        dropAnchor("reset");
+        render(currentVisible());
+      });
+      wrap.append(back);
+    }
+    if (!item) {
+      for (const choice of choices) {
+        const row = doc.createElement("div");
+        row.className = "anchor-choice";
+        const name = doc.createElement("strong");
+        name.textContent = choice.name;
+        const addr = doc.createElement("span");
+        addr.className = "addr";
+        addr.textContent = choice.address || "地址未标";
+        const yes = doc.createElement("button");
+        yes.type = "button";
+        yes.textContent = pickLabel(choice);
+        sceneEvent(yes, "click", () => {
+          anchorUi = nextAnchorState(anchorUi, "select", choice.id);
+          render(currentVisible(), currentDerived());
+        });
+        row.append(name, addr, yes);
+        wrap.append(row);
+      }
+      if (!choices.length) {
+        const p = doc.createElement("p");
+        p.textContent = "还没有能确定的点。";
+        wrap.append(p);
+      }
+      return wrap;
+    }
+    const head = doc.createElement("p");
+    head.className = "chosen-place";
+    head.textContent = "已确认 · " + item.name + (item.address ? " · " + item.address : "");
+    wrap.append(head);
+    wrap.append(coordLine(item.location, "地标坐标"));
+    const nav = landmarkNav(item.location, item.name, !live);
+    if (nav.href) {
+      const a = doc.createElement("a");
+      a.className = "card-nav";
+      a.href = nav.href;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "步行导航到这个地标";
+      sceneEvent(a, "click", () => {
+      });
+      wrap.append(a);
+    }
+    const change = doc.createElement("button");
+    change.type = "button";
+    change.textContent = "换一个地点";
+    sceneEvent(change, "click", () => {
+      anchorUi = nextAnchorState(anchorUi, "select", null);
+      anchorUi.selectedId = null;
+      render(currentVisible(), currentDerived());
+    });
+    head.append(change);
+    const sides = doc.createElement("div");
+    sides.className = "chips";
+    for (const side of ["东", "南", "西", "北"]) {
+      const b = doc.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = side;
+      if (anchorUi.side === side) b.setAttribute("aria-pressed", "true");
+      sceneEvent(b, "click", () => {
+        anchorUi = nextAnchorState(anchorUi, "side", side);
+        render(currentVisible(), currentDerived());
+      });
+      sides.append(b);
+    }
+    const mapBtn = doc.createElement("button");
+    mapBtn.type = "button";
+    mapBtn.className = "chip";
+    mapBtn.textContent = anchorUi.pickOnMap ? "正在地图上点方向" : "在地图上点选方向";
+    sceneEvent(mapBtn, "click", () => {
+      anchorUi = nextAnchorState(anchorUi, "pick");
+      statusEl.textContent = "";
+      render(currentVisible(), currentDerived());
+    });
+    const forget = doc.createElement("button");
+    forget.type = "button";
+    forget.className = "chip";
+    forget.textContent = /药/.test(item.name || "") ? "记不清，只到药店" : "记不清，只到这里";
+    sceneEvent(forget, "click", () => {
+      anchorUi = nextAnchorState(anchorUi, "forget");
+      render(currentVisible(), currentDerived());
+    });
+    sides.append(mapBtn, forget);
+    wrap.append(sides);
+    if (anchorUi.side != null && !anchorUi.forgotten) {
+      const where = doc.createElement("p");
+      where.textContent = "向" + sideLabel(anchorUi.side) + "约 " + anchorUi.metres + " 米";
+      wrap.append(where);
+      const dists = doc.createElement("div");
+      dists.className = "chips";
+      for (const metres of OFFSET_PRESETS) {
+        const b = doc.createElement("button");
+        b.type = "button";
+        b.className = "chip";
+        b.textContent = metres + " 米";
+        if (metres === anchorUi.metres) b.setAttribute("aria-pressed", "true");
+        sceneEvent(b, "click", () => {
+          anchorUi = nextAnchorState(anchorUi, "metres", metres);
+          render(currentVisible(), currentDerived());
+        });
+        dists.append(b);
+      }
+      const custom = doc.createElement("input");
+      custom.className = "metres-input";
+      custom.inputMode = "numeric";
+      custom.placeholder = "自填米";
+      custom.setAttribute("aria-label", "自填推测距离");
+      sceneEvent(custom, "change", () => {
+        const next = nextAnchorState(anchorUi, "metres", custom.value);
+        if (next.metres === anchorUi.metres && String(custom.value) !== String(anchorUi.metres)) {
+          statusEl.textContent = "距离用 1 到 " + MAX_OFFSET_M + " 米。";
+          return;
+        }
+        anchorUi = next;
+        render(currentVisible(), currentDerived());
+      });
+      dists.append(custom);
+      wrap.append(dists);
+    }
+    if (guess) {
+      wrap.append(coordLine(guess, "推测坐标"));
+      const note = doc.createElement("p");
+      note.className = "guess-note";
+      note.textContent = live ? "虚线圈是推测位置，导航只到已确认的地点。" : "虚线圈是推测位置。回放使用模拟坐标。";
+      wrap.append(note);
+    }
+    return wrap;
+  }
+  function coordLine(location, label) {
+    const row = doc.createElement("p");
+    row.className = "coord";
+    const text = formatGcj(location);
+    row.textContent = label + " GCJ-02 " + text;
+    const copy = doc.createElement("button");
+    copy.type = "button";
+    copy.textContent = "复制";
+    sceneEvent(copy, "click", async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        copy.textContent = "已复制";
+      } catch {
+        const selection = win.getSelection();
+        const range = doc.createRange();
+        range.selectNodeContents(row.firstChild);
+        range.setStart(row.firstChild, row.firstChild.length - text.length);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        copy.textContent = "请手动复制";
+      }
+    });
+    row.append(copy);
+    return row;
+  }
+  function applyMapBearing(lnglat) {
+    if (!anchorUi.pickOnMap) return;
+    const { item } = anchorChoices(currentVisible());
+    if (!item) return;
+    const hit = bearingFromClick(item.location, lnglat);
+    if (hit.reason === "same-point") {
+      statusEl.textContent = "点在地标上了，请点它的某一侧。";
+      return;
+    }
+    if (hit.bearing == null) return;
+    anchorUi = nextAnchorState(anchorUi, "side", hit.bearing);
+    render(currentVisible(), currentDerived());
+  }
+  function fitMap(points) {
+    if (!map || !win.AMap || !win.AMap.Bounds || !points.length) return false;
+    const A = win.AMap;
+    const lngs = points.map((p) => p[0]), lats = points.map((p) => p[1]);
+    let sw = [Math.min(...lngs), Math.min(...lats)];
+    let ne = [Math.max(...lngs), Math.max(...lats)];
+    if (points.length === 1) {
+      sw = [sw[0] - 4e-4, sw[1] - 4e-4];
+      ne = [ne[0] + 4e-4, ne[1] + 4e-4];
+    }
+    sw = sw.map((x) => x - 4e-5);
+    ne = ne.map((x) => x + 4e-5);
+    const panel = doc.querySelector(".ticket");
+    const bottom = panel ? Math.min(panel.getBoundingClientRect().height + 24, win.innerHeight * 0.6) : 40;
+    map.setBounds(new A.Bounds(new A.LngLat(sw[0], sw[1]), new A.LngLat(ne[0], ne[1])), true, [72, bottom, 72, 72]);
+    return true;
+  }
+  function draw(visible) {
+    const g = sceneGraphics(visible || {});
+    const { item, guess } = anchorChoices(visible || {});
+    const extra = anchorGraphics(anchorUi.open ? item : null, anchorUi.open ? guess : null, !live);
+    if (anchorUi.open && visible?.origin && !visible.stopped) {
+      const marks = extra.focus.length ? extra.markers : listAnchors(visible).map((a) => ({ kind: "anchor", title: a.name, id: a.id, location: a.location }));
+      Object.assign(g, { markers: marks, focus: marks.map((m) => m.location), band: null, sector: null, polylines: [] });
+    }
+    replay.setPickMode(!!(anchorUi.open && anchorUi.pickOnMap && item));
+    if (!live) {
+      replay.setGraphics(g);
+      return;
+    }
+    if (!adapter) return;
+    adapter.drawing.clear();
+    if (g.band) adapter.drawing.band(g.band.center, g.band.dir, g.band.half, g.band.inner, g.band.outer);
+    else if (g.sector) adapter.drawing.sector(g.sector.center, g.sector.dir, g.sector.half, g.sector.radius);
+    for (const line of g.polylines) adapter.drawing.polyline(line.path);
+    if (guess && item && anchorUi.open) adapter.drawing.polyline([item.location, guess], { strokeStyle: "dashed", strokeWeight: 2, strokeColor: "#ae4525" });
+    for (const m of g.markers) {
+      adapter.drawing.marker(m.location, {
+        title: m.title || "",
+        content: '<div class="pin pin-' + (m.kind || "poi") + '"></div>'
+      });
+    }
+    if (g.focus && g.focus.length && fitMap(g.focus)) return;
+    if (visible?.lanes?.some((x) => x.ring) && g.markers.length && fitMap(g.markers.map((x) => x.location))) return;
+    const center = visible && visible.origin && visible.origin.location || g.markers[0] && g.markers[0].location;
+    if (!center || !map) return;
+    const pts = [];
+    for (const line of g.polylines) for (const p of line.path || []) pts.push(p);
+    if (pts.length && win.AMap && win.AMap.Bounds) {
+      for (const m of g.markers) if (m.kind !== "origin") pts.push(m.location);
+      if (fitMap(pts)) return;
+    }
+    map.setCenter(center);
+    map.setZoom(g.band ? 16 : g.sector ? 15 : 13);
+  }
+  function schedule(immediate) {
+    const d = currentDerived();
+    const clues = readClues(d.text);
+    const chosen = d.chosen && d.chosen.originName === clues.origin ? d.chosen : null;
+    clearTimeout(timer);
+    ++token;
+    const sig = clueSignature(clues, chosen, d.skips);
+    if (desiredSig !== sig) {
+      invalidateRequests();
+      desiredSig = sig;
+    }
+    if (planUpdate(lastSig, sig, !!scene) === "paint") {
+      scenePending = false;
+      render(currentVisible(), d);
+      return Promise.resolve();
+    }
+    scenePending = true;
+    clearInference();
+    render(null, d);
+    statusEl.textContent = "正在对地图…";
+    return new Promise((resolve) => {
+      const run = () => {
+        const task = runNarrow(sig, chosen, d);
+        const epoch = token;
+        task.catch(() => {
+          if (epoch !== token) return;
+          scene = null;
+          render(null, d);
+          statusEl.textContent = "这次查询没有完成，请稍后再试。";
+        }).finally(resolve);
+      };
+      if (immediate) run();
+      else timer = setTimeout(run, 600);
+    });
+  }
+  async function runNarrow(sig, chosen, d) {
+    const my = ++token;
+    statusEl.textContent = "正在对地图…";
+    const clues = readClues(d.text);
+    const next = await narrow(clues, adapter, { skips: d.skips, chosen });
+    if (my !== token) return;
+    scene = next;
+    lastSig = sig;
+    scenePending = false;
+    const now = currentDerived();
+    render(applyExclusions(scene, excludedIds()), now);
+  }
+  function commit(text, skip) {
+    cancelRecognition();
+    text = String(text || "").trim();
+    if (!text) return schedule(true);
+    actions.push({ t: "say", text, skip: skip || null });
+    dropAnchor("say");
+    draft = "";
+    input.value = "";
+    input.placeholder = "从哪出来，往哪走，多远，巷口有什么，往哪拐，卖什么";
+    return schedule(true);
+  }
+  function choose(place) {
+    const clues = readClues(currentDerived().text);
+    actions.push({
+      t: "choose",
+      place: {
+        id: place.id,
+        name: place.name,
+        address: place.address || "",
+        location: place.location,
+        originName: clues.origin
+      }
+    });
+    return schedule(true);
+  }
+  function exclude(id) {
+    if (scenePending || !id) return;
+    const at = spotOf(currentVisible(), id);
+    actions.push({ t: "exclude", id, at: at ? at.slice() : null });
+    clearInference();
+    return schedule(true);
+  }
+  function stopDemo() {
+    if (!demoToken) return;
+    demoToken = 0;
+    captionEl.textContent = "";
+    demoBtn.textContent = "播放口述示例";
+  }
+  async function playDemo() {
+    cancelRecognition();
+    if (demoToken) {
+      stopDemo();
+      return;
+    }
+    const my = demoToken = ++demoSerial;
+    demoBtn.textContent = "停止示例";
+    actions = [];
+    draft = "";
+    input.value = "";
+    scene = null;
+    lastSig = "";
+    captionEl.textContent = "";
+    invalidateLookups();
+    dropAnchor("reset");
+    for (const line of (live ? EXAMPLE : REPLAY_EXAMPLE).lines) {
+      if (my !== demoToken) return;
+      captionEl.textContent = line;
+      actions.push({ t: "say", text: line });
+      await schedule(true);
+      await sleep(700);
+    }
+    if (my === demoToken) {
+      captionEl.textContent = "";
+      demoBtn.textContent = "播放口述示例";
+      demoToken = 0;
+    }
+  }
+  function resetAll() {
+    cancelRecognition();
+    stopDemo();
+    actions = [];
+    draft = "";
+    input.value = "";
+    scene = null;
+    lastSig = "";
+    captionEl.textContent = "";
+    statusEl.textContent = "";
+    invalidateLookups();
+    dropAnchor("reset");
+    return schedule(true);
+  }
+  function playAnchorExample() {
+    cancelRecognition();
+    stopDemo();
+    actions = [];
+    draft = "";
+    input.value = "";
+    scene = null;
+    lastSig = "";
+    captionEl.textContent = "";
+    invalidateLookups();
+    dropAnchor("reset");
+    const line = live ? ANCHOR_EXAMPLE.live : ANCHOR_EXAMPLE.replay;
+    return commit(line);
+  }
+  function cancelRecognition() {
+    const rec = recognition;
+    if (!rec) return;
+    recognition = null;
+    recognitionStopping = false;
+    micBtn.textContent = "话筒";
+    try {
+      if (rec.abort) rec.abort();
+      else rec.stop();
+    } catch {
+    }
+  }
+  function attachUi() {
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      stopDemo();
+      commit(input.value);
+    });
+    input.addEventListener("input", () => {
+      cancelRecognition();
+      stopDemo();
+      draft = input.value;
+      schedule(false);
+    });
+    $("undo").addEventListener("click", () => {
+      cancelRecognition();
+      stopDemo();
+      dropAnchor("undo");
+      if (draft) {
+        draft = "";
+        input.value = "";
+        schedule(true);
+        return;
+      }
+      actions.pop();
+      schedule(true);
+    });
+    $("correct").addEventListener("click", () => {
+      cancelRecognition();
+      stopDemo();
+      input.focus();
+      input.placeholder = "说一句更正，后说的算数";
+      statusEl.textContent = "直接说更正，后说的覆盖先说的。";
+    });
+    $("reset").addEventListener("click", () => {
+      resetAll();
+    });
+    demoBtn.addEventListener("click", () => {
+      playDemo();
+    });
+    $("anchor-demo").addEventListener("click", () => {
+      playAnchorExample();
+    });
+    const SR = win.SpeechRecognition || win.webkitSpeechRecognition;
+    micNote.textContent = "浏览器语音识别可能由浏览器厂商在线处理。";
+    if (!SR) {
+      micBtn.hidden = true;
+      micNote.textContent = "这个浏览器没有语音识别，可以用系统听写。浏览器语音识别可能由浏览器厂商在线处理。";
+    } else {
+      micBtn.addEventListener("click", () => {
+        stopDemo();
+        if (recognition && !recognitionStopping) {
+          recognitionStopping = true;
+          micBtn.textContent = "话筒";
+          try {
+            recognition.stop();
+          } catch {
+            cancelRecognition();
+          }
+          return;
+        }
+        cancelRecognition();
+        const rec = recognition = new SR();
+        rec.lang = "zh-CN";
+        rec.interimResults = true;
+        rec.onresult = (ev) => {
+          if (recognition !== rec) return;
+          let text = "";
+          for (let i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript;
+          input.value = text;
+          draft = text;
+          schedule(false);
+        };
+        rec.onerror = () => {
+          if (recognition !== rec) return;
+          cancelRecognition();
+          statusEl.textContent = "语音识别没有开始，可以改用系统听写。";
+        };
+        rec.onend = () => {
+          if (recognition !== rec) return;
+          recognition = null;
+          recognitionStopping = false;
+          micBtn.textContent = "话筒";
+        };
+        micBtn.textContent = "停止";
+        try {
+          rec.start();
+        } catch {
+          rec.onerror();
+        }
+      });
+    }
+    if (win.addEventListener) win.addEventListener("resize", () => replay.resize());
+  }
+  async function loadAmap(resolved) {
+    win._AMapSecurityConfig = { securityJsCode: resolved.securityJsCode };
+    await new Promise((resolve, reject) => {
+      const s = doc.createElement("script");
+      s.src = "https://webapi.amap.com/loader.js";
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error("高德脚本没有加载。"));
+      doc.head.appendChild(s);
+    });
+    if (!win.AMapLoader) throw new Error("高德脚本没有加载。");
+    return win.AMapLoader.load({
+      key: resolved.key,
+      version: "2.0",
+      plugins: ["AMap.PlaceSearch", "AMap.Walking", "AMap.Geocoder"]
+    });
+  }
+  async function boot(options = {}) {
+    counter = options.counter || createCallCounter();
+    let fixtures = options.fixtures || null;
+    if (!options.adapter && !fixtures) {
+      fixtures = { "note": "手写虚构响应，字段对齐高德 POI 与 Walking，不是真实接口数据。", "placeSearch": [{ "keywords": ["上海市人民广场", "人民广场"], "city": "上海", "pois": [{ "id": "fx-origin", "name": "人民广场", "address": "手写虚构·市中心广场", "location": [121.5, 31.23], "city": "上海" }] }, { "keywords": ["同名商场"], "city": "上海", "pois": [{ "id": "fx-mall-a", "name": "同名商场", "address": "手写虚构·东区", "location": [121.51, 31.24], "city": "上海" }, { "id": "fx-mall-b", "name": "同名商场", "address": "手写虚构·西区", "location": [121.48, 31.22], "city": "上海" }] }], "nearby": [{ "keyword": "药店", "pois": [{ "id": "fx-pharmacy-east", "name": "巷口大药房", "address": "手写虚构·东向五百米", "location": [121.50525861927439, 31.23] }, { "id": "fx-pharmacy-north", "name": "北侧药店", "address": "手写虚构·北向五百米", "location": [121.5, 31.234496608029595] }, { "id": "fx-pharmacy-near", "name": "近处药店", "address": "手写虚构·东向两百米", "location": [121.50210344770976, 31.23] }] }, { "keyword": "馄饨", "pois": [{ "id": "fx-wonton", "name": "巷里馄饨", "address": "手写虚构·右拐小巷中段", "location": [121.50523009385584, 31.22933855288902] }, { "id": "fx-wonton-far", "name": "远处馄饨", "address": "手写虚构·巷外", "location": [121.50525861927439, 31.227122170861062] }] }], "walking": [{ "from": [121.5, 31.23], "to": [121.50525861927439, 31.23], "routes": [{ "distance": 500, "steps": [{ "action": "直行", "distance": 500, "polyline": "121.5,31.23;121.50525861927439,31.23" }] }] }, { "from": [121.50525861927439, 31.23], "to": [121.50525861927439, 31.228651017591122], "note": "巷口往右拐的巷子，贴真实街道：先向南 30 米，再向东拐一个小弯，再向南到底。", "routes": [{ "distance": 147, "steps": [{ "action": "右转", "distance": 33, "polyline": "121.50525861927439,31.23;121.50525861927439,31.2297" }, { "action": "左转", "distance": 36, "polyline": "121.50525861927439,31.2297;121.5054,31.2294" }, { "action": "直行", "distance": 78, "polyline": "121.5054,31.2294;121.50535,31.2287" }] }] }], "poiDetails": [{ "id": "fx-wonton", "name": "巷里馄饨", "address": "手写虚构·南市街 42 号", "tel": "021-00000000", "location": [121.50523009385584, 31.22933855288902], "type": "餐饮服务;小吃", "business": { "rating": "4.6", "opentime_today": "07:00 - 21:00" }, "photos": [{ "url": "https://example.invalid/fx-wonton-1.jpg" }] }, { "id": "fx-pharmacy-east", "name": "巷口大药房", "address": "手写虚构·东向五百米", "location": [121.50525861927439, 31.23], "type": "医疗保健;药店", "note": "故意只留最小字段：没有电话、没有评分、没有营业时间、没有图片。" }, { "id": "fx-wonton-far", "name": "远处馄饨", "address": "手写虚构·巷外", "location": [121.50525861927439, 31.227122170861062] }], "geocode": [{ "at": [121.50535, 31.2287], "address": "手写虚构·南市街 40 号附近" }, { "at": [121.50525861927439, 31.23], "address": "手写虚构·东向五百米一带" }] };
+    }
+    const resolved = resolveMode(win.AMAP_CONFIG || {});
+    live = options.live != null ? !!options.live : resolved.mode === "live";
+    counter.onChange(({ session }) => {
+      callEl.textContent = (live ? "高德调用 " : "回放 ") + session + " 次";
+    });
+    if (options.adapter) {
+      adapter = options.adapter;
+      if (live) {
+        flagEl.hidden = true;
+        replayCanvas.hidden = true;
+        amapEl.hidden = false;
+      } else {
+        flagEl.hidden = false;
+        flagEl.textContent = REPLAY_LABEL;
+        amapEl.hidden = true;
+        replayCanvas.hidden = false;
+      }
+    } else if (!live) {
+      flagEl.hidden = false;
+      flagEl.textContent = REPLAY_LABEL;
+      amapEl.hidden = true;
+      replayCanvas.hidden = false;
+      adapter = createFakeAdapter({ fixtures, counter });
+    } else {
+      flagEl.hidden = true;
+      replayCanvas.hidden = true;
+      amapEl.hidden = false;
+      const AMap = await loadAmap(resolved);
+      map = new AMap.Map(amapEl, { zoom: 12, center: [121.47, 31.23] });
+      map.on("click", (ev) => {
+        const ll = ev && ev.lnglat;
+        if (!ll) return;
+        const lng = typeof ll.getLng === "function" ? ll.getLng() : ll.lng;
+        const lat = typeof ll.getLat === "function" ? ll.getLat() : ll.lat;
+        applyMapBearing([Number(lng), Number(lat)]);
+      });
+      adapter = createAmapAdapter({ AMap, map, counter });
+    }
+    replay.resize();
+    await schedule(true);
+  }
+  async function startApp(documentArg, options = {}) {
+    cancelRecognition();
+    doc = documentArg;
+    win = options.win || globalThis.window || globalThis;
+    actions = [];
+    draft = "";
+    scene = null;
+    lastSig = "";
+    ++token;
+    demoToken = 0;
+    adapter = null;
+    map = null;
+    live = false;
+    invalidateLookups();
+    anchorUi = freshAnchor();
+    clearTimeout(timer);
+    bindDom();
+    attachUi();
+    await boot(options);
+  }
+  if (globalThis.document && globalThis.document.getElementById && globalThis.document.getElementById("say-form")) {
+    startApp(globalThis.document, { win: globalThis.window || globalThis, live: false }).catch((e) => {
+      const status = globalThis.document.getElementById("status");
+      if (status) status.textContent = e && e.message ? e.message : "页面没有准备好。";
+    });
+  }
+})();
+</script>
+</body>
+</html>

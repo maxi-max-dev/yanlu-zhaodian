@@ -6,7 +6,7 @@ import { readClues } from '../src/engine.js'
 import { derive, clueSignature, planUpdate } from '../src/session.js'
 import { narrow, EMPTY_MESSAGE, WIDE_LABEL } from '../src/narrow.js'
 import { destination, distance } from '../src/geo.js'
-import { createCallCounter } from '../src/amap-adapter.js'
+import { createCallCounter, LIMITS } from '../src/amap-adapter.js'
 import { createFakeAdapter } from '../src/amap-fake.js'
 
 const fixtures = JSON.parse(await readFile(new URL('../fixtures/replay.json', import.meta.url), 'utf8'))
@@ -144,12 +144,13 @@ test('标志对不上又没说多远：照旧说没对上', async () => {
   assert.equal(scene.message, EMPTY_MESSAGE)
 })
 
-test('回放数据走完「全都记不清」也不超过每轮 12 次', async () => {
+test('回放数据走完「全都记不清」也不超过会话 60 次', async () => {
   let t = 0
   const counter = createCallCounter({ now: () => t, sleep: async ms => { t += ms } })
   const scene = await narrow(readClues('从上海市人民广场出来，往东走五百米，巷口记不清了，左右忘了，卖馄饨'), createFakeAdapter({ fixtures, counter }))
   assert.equal(scene.stopped, false)
-  assert.ok(counter.roundCount <= 12)
+  assert.ok(counter.roundCount <= LIMITS.perSession)
+  assert.ok(counter.sessionCount <= LIMITS.perSession)
 })
 
 test('方向和标志都不记得：说清还缺什么，不默认朝北画', async () => {
